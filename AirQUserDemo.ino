@@ -158,8 +158,7 @@ EzDataState_t ezdataState = E_EZDATA_STATE_INIT;
 String ezdataMonitorServer = "https://airq.m5stack.com";
 
 Preferences preferences;
-uint32_t successCounter = 0;
-uint32_t failCounter = 0;
+// Removed successCounter and failCounter - no longer needed for always-on local operation
 
 OneButton btnA = OneButton(
     USER_BTN_A,  // Input pin for the button
@@ -234,8 +233,7 @@ void setup() {
 
     log_i("NVS init");
     preferences.begin("airq", false);
-    successCounter = preferences.getUInt("OK", 0);
-    failCounter = preferences.getUInt("NG", 0);
+    // Removed loading of upload counters - no longer used in always-on operation
 
     log_i("Screen init");
     lcd.begin();
@@ -372,17 +370,17 @@ void loop() {
         }
         break;
 
-        case E_RUN_MODE_EZDATA: {
-            ezdataApp(&buttonEvent);
-        }
-        break;
+        // case E_RUN_MODE_EZDATA: {
+        //     ezdataApp(&buttonEvent);
+        // }
+        // break;
 
         default: break;
     }
     networkStatusUpdateServiceTask();
-    ezdataServiceTask();
+    // ezdataServiceTask(); // Disabled for local-only operation
     countdownServiceTask();
-    // shutdownServiceTask(&buttonEvent);
+    // shutdownServiceTask(&buttonEvent); // Disabled for always-on operation
     buttonEvent.id = E_BUTTON_NONE;
     buttonEvent.type = E_BUTTON_CLICK_TYPE_NONE;
     delay(10);
@@ -447,25 +445,16 @@ void mainApp(ButtonEvent_t *buttonEvent) {
     static bool refresh = true;
     static int64_t lastMillisecond = esp_timer_get_time() / 1000;
     static int64_t lastCountDownUpdate = lastMillisecond;
-    static int64_t lastCountDown = db.rtc.sleepInterval;
-    static bool runingEzdataUpload = false;
-    static int ezdataUploadCount = EZDATA_UPLOAD_RETRY_COUNT;
+    static int64_t lastCountDown = db.rtc.sleepInterval; // Use configurable refresh interval
 
     int64_t currentMillisecond = esp_timer_get_time() / 1000;
 
     if (
-        (
-            buttonEvent->id == E_BUTTON_A
-            && buttonEvent->type == E_BUTTON_CLICK_TYPE_SINGLE
-        )
-        || (
-            buttonEvent->id == E_BUTTON_B
-            && buttonEvent->type == E_BUTTON_CLICK_TYPE_SINGLE
-        )
+        buttonEvent->id == E_BUTTON_B
+        && buttonEvent->type == E_BUTTON_CLICK_TYPE_SINGLE
     ) {
-        runMode = (buttonEvent->id == E_BUTTON_A)
-                  ? E_RUN_MODE_EZDATA
-                  : E_RUN_MODE_SETTING;
+        // Only Button B goes to settings, Button A disabled for always-on operation
+        runMode = E_RUN_MODE_SETTING;
         refresh = true;
         return ;
     }
@@ -500,46 +489,17 @@ void mainApp(ButtonEvent_t *buttonEvent) {
 
         statusView.load();
         lastMillisecond = currentMillisecond;
-        if (
-            lastCountDown == db.rtc.sleepInterval
-            && (
-                WiFi.isConnected() && db.ezdata2.devToken
-            )
-        ) {
-            ezdataUploadCount = EZDATA_UPLOAD_RETRY_COUNT;
-            runingEzdataUpload = true;
-        }
     }
 
+    // Continuous refresh cycle for always-on operation
     if (currentMillisecond - lastCountDownUpdate > 1000) {
         lastCountDown--;
         statusView.displayCountdown(lastCountDown);
         if (lastCountDown == 0) {
-            lastCountDown = db.rtc.sleepInterval;
+            lastCountDown = db.rtc.sleepInterval; // Use configurable refresh interval
             refresh = true;
         }
         lastCountDownUpdate = currentMillisecond;
-    }
-
-    if (WiFi.isConnected() && runingEzdataUpload && ezdataUploadCount-- > 0) {
-        ezdataHanlder.setDeviceToken(db.ezdata2.devToken);
-        BUTTON_TONE();
-        if (uploadSensorRawData(ezdataHanlder)) {
-            successCounter += 1;
-            preferences.putUInt("OK", successCounter);
-            String msg = "OK:" + String(successCounter);
-            statusView.displayNetworkStatus("Upload", msg.c_str());
-            SUCCESS_TONE();
-            runingEzdataUpload = false;
-            ezdataState = E_EZDATA_STATE_SUCCESS;
-            ezdataStatus = true;
-        } else {
-            failCounter += 1;
-            preferences.putUInt("NG", failCounter);
-            String msg = "NG:" + String(failCounter);
-            statusView.displayNetworkStatus("Upload", msg.c_str());
-            FAIL_TONE();
-        }
     }
 
 }
@@ -1249,56 +1209,30 @@ time_t bm8563ToTime(I2C_BM8563 &bm8563) {
 
 
 void countdownServiceTask() {
+    // Modified for always-on operation: no automatic shutdown
+    // Device stays awake to continuously serve JSON data
     static uint32_t cur = esp_timer_get_time() / 1000;
-
-    if (runMode == E_RUN_MODE_MAIN) {
-        if (esp_timer_get_time() / 1000 - cur > AIRQ_SHUTDOWN_TIMEOUT * 1000) {
-            shutdown();
-        }
-    } else {
+    
+    // Update timer but don't trigger shutdown
+    if (runMode != E_RUN_MODE_MAIN) {
         cur = esp_timer_get_time() / 1000;
     }
-
-    // if (ezdataState == E_EZDATA_STATE_SUCCESS) {
-    //     shutdown();
-    // }
-
+    
+    // Note: EzData success no longer triggers shutdown
 }
 
 
 void shutdown() {
-
+    // Modified for always-on operation: no deep sleep, just log
+    log_i("shutdown() called - keeping device awake for always-on operation");
+    
     time_t timestamp = bm8563ToTime(bm8563);
     log_i("BM8653 timestamp: %ld", timestamp);
-    preferences.putLong("sleep_timestamp", timestamp);
-    preferences.end();
-
-    // scd4x.powerDown();
-    // digitalWrite(SEN55_POWER_EN, HIGH);
-    // lcd.powerSaveOn();
-    lcd.sleep();
-    lcd.waitDisplay();
-    // delay(2000);
-    if (db.factoryState == false) {
-        bm8563.clearIRQ();
-        bm8563.SetAlarmIRQ(db.rtc.sleepInterval);
-    }
-
-    log_i("shutdown");
-    delay(10);
-    digitalWrite(POWER_HOLD, LOW);
-
-    lcd.wakeup();
-    lcd.waitDisplay();
-    preferences.begin("airq", false);
-    log_i("USB powered, continue to operate");
-    wakeupType = E_WAKEUP_TYPE_USB;
+    
+    // Keep power hold high to stay awake
     digitalWrite(POWER_HOLD, HIGH);
-    delay(10);
-    gpio_hold_en((gpio_num_t)SEN55_POWER_EN);
-    gpio_deep_sleep_hold_en();
-    esp_sleep_enable_timer_wakeup(db.rtc.sleepInterval * 1000000);
-    esp_deep_sleep_start();
+    
+    // Note: Device stays awake and continues serving JSON data
 }
 
 

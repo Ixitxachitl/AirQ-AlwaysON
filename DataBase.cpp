@@ -3,6 +3,7 @@
 
 #include <cJSON.h>
 #include <LittleFS.h>
+#include <Preferences.h>
 
 
 void DataBase::saveToFile() {
@@ -227,6 +228,95 @@ void DataBase::loadFromFile(void) {
 
     cJSON_Delete(rootObject);
     free(buffer);
+}
+
+void DataBase::saveToNVS() {
+    Preferences prefs;
+    prefs.begin("airq_config", false);
+    
+    // Save WiFi settings
+    prefs.putString("wifi_ssid", wifi.ssid);
+    prefs.putString("wifi_password", wifi.password);
+    
+    // Save calibration settings (shortened key names for NVS 15-char limit)
+    prefs.putFloat("scd40_temp", calibration.scd40TempOffset);
+    prefs.putFloat("sen55_temp", calibration.sen55TempOffset);
+    prefs.putFloat("scd40_hum", calibration.scd40HumidityOffset);
+    prefs.putFloat("sen55_hum", calibration.sen55HumidityOffset);
+    
+    // Save other user settings (shortened keys)
+    prefs.putBool("use_f", units.useFahrenheit);
+    prefs.putBool("buzzer", buzzer.onoff);
+    prefs.putUInt("interval", rtc.sleepInterval);
+    prefs.putString("ntp0", ntp.ntpServer0);
+    prefs.putString("ntp1", ntp.ntpServer1);
+    prefs.putString("tz", ntp.tz);
+    prefs.putString("name", nickname);
+    prefs.putString("token", ezdata2.devToken);
+    
+    // Mark that we have saved calibration settings (shortened key)
+    prefs.putBool("cal_saved", true);
+    
+    prefs.end();
+    Serial.println("Settings saved to NVS");
+}
+
+void DataBase::loadFromNVS() {
+    Preferences prefs;
+    prefs.begin("airq_config", true); // read-only
+    
+    Serial.println("Loading settings from NVS...");
+    
+    // Load WiFi settings
+    wifi.ssid = prefs.getString("wifi_ssid", "");
+    wifi.password = prefs.getString("wifi_password", "");
+    
+    // Load calibration settings (shortened key names)
+    calibration.scd40TempOffset = prefs.getFloat("scd40_temp", 0.0f);
+    calibration.sen55TempOffset = prefs.getFloat("sen55_temp", 0.0f);
+    calibration.scd40HumidityOffset = prefs.getFloat("scd40_hum", 0.0f);
+    calibration.sen55HumidityOffset = prefs.getFloat("sen55_hum", 0.0f);
+    
+    Serial.printf("Loaded calibration: SCD40 temp=%.2f, SCD40 hum=%.2f, SEN55 temp=%.2f, SEN55 hum=%.2f\n",
+                  calibration.scd40TempOffset, calibration.scd40HumidityOffset,
+                  calibration.sen55TempOffset, calibration.sen55HumidityOffset);
+    
+    // Load other user settings (shortened keys)
+    units.useFahrenheit = prefs.getBool("use_f", false);
+    buzzer.onoff = prefs.getBool("buzzer", true);
+    rtc.sleepInterval = prefs.getUInt("interval", 30);
+    ntp.ntpServer0 = prefs.getString("ntp0", "pool.ntp.org");
+    ntp.ntpServer1 = prefs.getString("ntp1", "time.nist.gov");
+    ntp.tz = prefs.getString("tz", "GMT0");
+    nickname = prefs.getString("name", "AirQ-AlwaysOn");
+    ezdata2.devToken = prefs.getString("token", "");
+    
+    prefs.end();
+}
+
+bool DataBase::hasNVSSettings() {
+    Preferences prefs;
+    prefs.begin("airq_config", true);
+    bool hasSettings = prefs.isKey("wifi_ssid") || prefs.isKey("scd40_temp") || prefs.isKey("cal_saved");
+    Serial.printf("NVS Check - wifi_ssid: %s, scd40_temp: %s, has_settings: %s\n", 
+                  prefs.isKey("wifi_ssid") ? "yes" : "no",
+                  prefs.isKey("scd40_temp") ? "yes" : "no",
+                  hasSettings ? "yes" : "no");
+    prefs.end();
+    return hasSettings;
+}
+
+void DataBase::clearNVS() {
+    Preferences prefs;
+    prefs.begin("airq_config", false);
+    
+    Serial.println("Clearing all NVS settings...");
+    
+    // Clear all stored keys
+    prefs.clear();
+    
+    prefs.end();
+    Serial.println("NVS settings cleared successfully");
 }
 
 

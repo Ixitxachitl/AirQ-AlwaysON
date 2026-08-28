@@ -215,7 +215,18 @@ void setup() {
     }
     FILESYSTEM.begin();
     listDirectory(FILESYSTEM, "/", 1);
+    
+    // Load defaults from file first
     db.loadFromFile();
+    
+    // If user has saved settings in NVS, override with those
+    if (db.hasNVSSettings()) {
+        Serial.println("Loading user settings from NVS...");
+        db.loadFromNVS();
+    } else {
+        Serial.println("No user settings found, using defaults from file");
+    }
+    
     db.dump();
 
     if (db.isFactoryTestMode) {
@@ -1323,6 +1334,11 @@ void showWiFiSSID() {
 
 void factoryReset() {
     log_i("factory reset ...");
+    
+    // Clear NVS settings first
+    db.clearNVS();
+    
+    // Restore factory defaults from backup file
     File sourceFile = FILESYSTEM.open("/db.backup", "r");
     File targetFile = FILESYSTEM.open("/db.json", "w");
 

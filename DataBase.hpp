@@ -11,6 +11,12 @@ public:
     void saveToFile();
     void dump();
     void loadFromFile();
+    
+    // NVS (Non-Volatile Storage) methods - survive filesystem updates
+    void saveToNVS();
+    void loadFromNVS();
+    bool hasNVSSettings();
+    void clearNVS();  // Clear all NVS settings for factory reset
 
 public:
     bool factoryState;

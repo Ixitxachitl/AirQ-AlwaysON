@@ -109,6 +109,7 @@ static void postWiFiConnect() {
 
     db.factoryState = false;
     db.saveToFile();
+    db.saveToNVS();  // Also save user settings to NVS
 
     if (flag || WiFi.isConnected() != true) {
         WiFi.disconnect();
@@ -212,6 +213,7 @@ static void postEzDataConfig() {
     log_d("POST /api/v1/ezdata_config response: '%s'", server.arg("plain").c_str());
 
     db.saveToFile();
+    db.saveToNVS();  // Also save user settings to NVS
 
     cJSON_Delete(reqObject);
     cJSON_Delete(rspObject);
@@ -535,6 +537,7 @@ static void postConfig() {
     cJSON_AddBoolToObject(reqObject, "factory_state", db.factoryState);
 
     db.saveToFile();
+    db.saveToNVS();  // Also save user settings to NVS
 
     server.send(200, "application/json", server.arg("plain"));
     log_d("POST /api/v1/config response: '%s'", content.c_str());

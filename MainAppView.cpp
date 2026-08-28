@@ -739,10 +739,13 @@ void StatusView::displayNetworkStatus(const char *title, const char *msg) {
     _stautsTitleCanvas1->clear(TFT_WHITE);
     _stautsMsgCanvas1->clear(TFT_WHITE);
     _stautsTitleCanvas1->drawCenterString(title, _stautsTitleCanvas1->width() / 2, 0, _statusTitleFont);
-    _stautsMsgCanvas1->drawCenterString(msg, _stautsMsgCanvas1->width() / 2, 0, _statusMsgFont);
+    
+    // Use scrolling text for IP addresses or long text
+    _drawScrollingText(_stautsMsgCanvas1, msg, _statusMsgFont);
 
     _updateImpl(_stautsTitleCanvas1, _statusTitleCanvasX, _statusTitleCanvasY);
     _updateImpl(_stautsMsgCanvas1, _statusMsgCanvasX, _statusMsgCanvasY);
+    _lcd->waitDisplay();  // Force immediate screen refresh like displayCountdown
     updateNetworkStatus(title, msg);
 }
 
@@ -751,7 +754,9 @@ void StatusView::updateNetworkStatus(const char *title, const char *msg) {
     _stautsTitleCanvas->clear(TFT_WHITE);
     _stautsMsgCanvas->clear(TFT_WHITE);
     _stautsTitleCanvas->drawCenterString(title, _stautsTitleCanvas->width() / 2, 0, _statusTitleFont);
-    _stautsMsgCanvas->drawCenterString(msg, _stautsMsgCanvas->width() / 2, 0, _statusMsgFont);
+    
+    // Use scrolling text for IP addresses or long text
+    _drawScrollingText(_stautsMsgCanvas, msg, _statusMsgFont);
 
     _updateImpl(_stautsTitleCanvas, _statusTitleCanvasX, _statusTitleCanvasY);
     _updateImpl(_stautsMsgCanvas, _statusMsgCanvasX, _statusMsgCanvasY);
@@ -874,4 +879,42 @@ void StatusView::splitLongString(String &text, int32_t maxWidth, const lgfx::IFo
 
     text = text.substring(0, end) + "..." + text.substring(start);
     log_d("%s", text.c_str());
+}
+
+void StatusView::_drawScrollingText(M5Canvas *canvas, const char *text, const lgfx::IFont* font) {
+    String str = String(text);
+    int32_t canvasWidth = canvas->width();
+    int32_t textWidth = canvas->textWidth(str, font);
+    
+    // If text fits, just center it
+    if (textWidth <= canvasWidth) {
+        canvas->drawCenterString(str, canvasWidth / 2, 0, font);
+        _needsScroll = false;
+        return;
+    }
+    
+    // Text needs scrolling
+    _needsScroll = true;
+    
+    // Update scroll position every 500ms
+    uint32_t currentTime = millis();
+    if (str != _currentScrollText) {
+        // New text, reset scroll
+        _currentScrollText = str;
+        _scrollOffset = 0;
+        _lastScrollUpdate = currentTime;
+    }
+    
+    if (currentTime - _lastScrollUpdate > 500) {
+        _scrollOffset += 2; // Move 2 pixels each update
+        _lastScrollUpdate = currentTime;
+        
+        // Reset when text has scrolled completely
+        if (_scrollOffset > textWidth + 20) {
+            _scrollOffset = -canvasWidth;
+        }
+    }
+    
+    // Draw the scrolling text
+    canvas->drawString(str, -_scrollOffset, 0, font);
 }

@@ -142,6 +142,13 @@ WakeupType_t wakeupType = E_WAKEUP_TYPE_UNKNOWN;
 
 RunMode_t runMode = E_RUN_MODE_MAIN;
 
+// Flag to track when initial display draw is complete
+bool initialDrawComplete = false;
+
+// Flag to trigger immediate IP display from main loop
+bool shouldDisplayIPImmediate = false;
+String pendingIPAddress = "";
+
 AirQ_GFX lcd;
 M5Canvas mainCanvas(&lcd);
 StatusView statusView(&lcd, &mainCanvas);
@@ -539,6 +546,13 @@ void mainApp(ButtonEvent_t *buttonEvent) {
         statusView.updateTime(sensor.time.time, sensor.time.date);
 
         statusView.load();
+
+        // Mark initial draw as complete after first display update
+        if (!initialDrawComplete) {
+            initialDrawComplete = true;
+            log_i("Initial draw completed");
+        }
+
         lastMillisecond = currentMillisecond;
     }
 
@@ -551,6 +565,14 @@ void mainApp(ButtonEvent_t *buttonEvent) {
             refresh = true;
         }
         lastCountDownUpdate = currentMillisecond;
+    }
+
+    // Handle immediate IP display (like countdown timer)
+    if (shouldDisplayIPImmediate) {
+        log_i("Processing immediate IP display: %s", pendingIPAddress.c_str());
+        statusView.displayNetworkStatus("IP", pendingIPAddress.c_str());
+        shouldDisplayIPImmediate = false;
+        pendingIPAddress = "";
     }
 
 }
@@ -851,17 +873,18 @@ void networkStatusUpdateServiceTask() {
     static String nickname = "";
 
     if (xQueueReceive(networkStatusMsgEventQueue, &networkStatusMsgEvent, (TickType_t)10) == pdTRUE) {
-        // if (runMode == E_RUN_MODE_MAIN) {
-        //     statusView.displayNetworkStatus(
-        //         networkStatusMsgEvent.title, 
-        //         networkStatusMsgEvent.content
-        //     );
-        // } else {
+        // Use displayNetworkStatus for immediate screen refresh if initial draw is complete
+        if (initialDrawComplete) {
+            statusView.displayNetworkStatus(
+                networkStatusMsgEvent.title,
+                networkStatusMsgEvent.content
+            );
+        } else {
             statusView.updateNetworkStatus(
                 networkStatusMsgEvent.title,
                 networkStatusMsgEvent.content
             );
-        // }
+        }
     }
     if (runMode == E_RUN_MODE_MAIN && nickname != db.nickname) {
         nickname = db.nickname;
@@ -999,9 +1022,9 @@ void wifiAPSTASetup() {
 
     if (db.wifi.ssid.length() == 0) {
         log_w("SSID missing");
-        statusView.updateNetworkStatus("WIFI", "no set");
+        statusView.updateNetworkStatus("WiFi", "No Config");
     } else {
-        statusView.updateNetworkStatus("WIFI", "......");
+        statusView.updateNetworkStatus("WiFi", "Connecting");
     }
 
     WiFi.begin(db.wifi.ssid.c_str(), db.wifi.password.c_str());
@@ -1069,13 +1092,24 @@ void onWiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info) {
         "pool.ntp.org"
     );
 
-    NetworkStatusMsgEvent_t networkStatusMsgEvent;
-    memset(&networkStatusMsgEvent, 0, sizeof(NetworkStatusMsgEvent_t));
-    memcpy(networkStatusMsgEvent.title, "WiFi", strlen("WiFi"));
-    memcpy(networkStatusMsgEvent.content, "connect", strlen("connect"));
+    String localIP = WiFi.localIP().toString();
+    
+    // Trigger immediate display if initial draw is complete, otherwise queue normally
+    if (initialDrawComplete) {
+        log_i("Setting IP display flag: %s", localIP.c_str());
+        pendingIPAddress = localIP;
+        shouldDisplayIPImmediate = true;
+    } else {
+        log_i("Initial draw not complete, queuing IP: %s", localIP.c_str());
+        // Queue for later processing if initial draw not complete
+        NetworkStatusMsgEvent_t networkStatusMsgEvent;
+        memset(&networkStatusMsgEvent, 0, sizeof(NetworkStatusMsgEvent_t));
+        memcpy(networkStatusMsgEvent.title, "IP", strlen("IP"));
+        memcpy(networkStatusMsgEvent.content, localIP.c_str(), min((int)localIP.length(), (int)sizeof(networkStatusMsgEvent.content)-1));
 
-    if (xQueueSendToBack(networkStatusMsgEventQueue, &networkStatusMsgEvent, ( TickType_t ) 10 ) != pdPASS) {
-        log_w("networkStatusMsgEventQueue send Failed");
+        if (xQueueSendToBack(networkStatusMsgEventQueue, &networkStatusMsgEvent, ( TickType_t ) 10 ) != pdPASS) {
+            log_w("networkStatusMsgEventQueue send Failed");
+        }
     }
 }
 
@@ -1093,25 +1127,35 @@ void onWiFiDisconnected(WiFiEvent_t event, WiFiEventInfo_t info) {
     memcpy(&wifiStatusEvent.info, &info, sizeof(WiFiEventInfo_t));
 
     if (db.wifi.ssid.length() == 0) {
+        statusView.displayNetworkStatus("WiFi", "No Config");
         memcpy(networkStatusMsgEvent.title, "WiFi", strlen("WiFi"));
-        memcpy(networkStatusMsgEvent.content, "no set", strlen("no set"));
+        memcpy(networkStatusMsgEvent.content, "No Config", strlen("No Config"));
         if (xQueueSendToBack(networkStatusMsgEventQueue, &networkStatusMsgEvent, (TickType_t)10) != pdPASS) {
             log_w("networkStatusMsgEventQueue send Failed");
         }
     } else {
         if (info.wifi_sta_disconnected.reason == 201) {
+            statusView.displayNetworkStatus("WiFi", "Not Found");
             memcpy(networkStatusMsgEvent.title, "WiFi", strlen("WiFi"));
-            memcpy(networkStatusMsgEvent.content, "no wifi", strlen("no wifi"));
+            memcpy(networkStatusMsgEvent.content, "Not Found", strlen("Not Found"));
             if (xQueueSendToBack(networkStatusMsgEventQueue, &networkStatusMsgEvent, (TickType_t)10) != pdPASS) {
                 log_w("networkStatusMsgEventQueue send Failed");
             }
         } else if (info.wifi_sta_disconnected.reason == 15) {
+            statusView.displayNetworkStatus("WiFi", "Bad Pass");
             memcpy(networkStatusMsgEvent.title, "WiFi", strlen("WiFi"));
-            memcpy(networkStatusMsgEvent.content, "pass ng", strlen("pass ng"));
+            memcpy(networkStatusMsgEvent.content, "Bad Pass", strlen("Bad Pass"));
             if (xQueueSendToBack(networkStatusMsgEventQueue, &networkStatusMsgEvent, (TickType_t)10) != pdPASS) {
                 log_w("networkStatusMsgEventQueue send Failed");
             }
             db.pskStatus = false;
+        } else {
+            statusView.displayNetworkStatus("WiFi", "Offline");
+            memcpy(networkStatusMsgEvent.title, "WiFi", strlen("WiFi"));
+            memcpy(networkStatusMsgEvent.content, "Offline", strlen("Offline"));
+            if (xQueueSendToBack(networkStatusMsgEventQueue, &networkStatusMsgEvent, (TickType_t)10) != pdPASS) {
+                log_w("networkStatusMsgEventQueue send Failed");
+            }
         }
         if (
             db.isConfigState == true

@@ -132,7 +132,7 @@ private:
 
     // status
     const lgfx::IFont* _statusTitleFont = &fonts::DejaVu18;
-    const lgfx::IFont* _statusMsgFont = &fonts::DejaVu18;
+    const lgfx::IFont* _statusMsgFont = &fonts::efontCN_10;
 
     int32_t _statusBaseCursorX = 2 + 97 + 2;
     int32_t _statusBaseCursorY = 2 + 144 + 2;
@@ -146,11 +146,18 @@ private:
     int32_t _statusMsgCanvasX;
     int32_t _statusMsgCanvasY;
 
+    // Scrolling text variables
+    String _currentScrollText = "";
+    int32_t _scrollOffset = 0;
+    uint32_t _lastScrollUpdate = 0;
+    bool _needsScroll = false;
+
     int32_t _margin = 2;
     int32_t _border = 1;
     int32_t _padding = 2;
 
     void _updateImpl(M5Canvas *canvas, int32_t x, int32_t y);
+    void _drawScrollingText(M5Canvas *canvas, const char *text, const lgfx::IFont* font);
     void initTime();
     void initSCD40();
     void initPower();

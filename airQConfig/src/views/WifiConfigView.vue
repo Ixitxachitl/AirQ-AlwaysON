@@ -126,6 +126,16 @@ const tempUnits = [
   { 'name': '°F', value: true }
 ]
 
+const altitudeUnits = [
+  { 'name': 'm', value: false },
+  { 'name': 'ft', value: true }
+]
+
+const clockFormats = [
+  { 'name': '24-hour', value: true },
+  { 'name': '12-hour', value: false }
+]
+
 const data = ref({
   "config": {
     "rtc": {
@@ -140,7 +150,9 @@ const data = ref({
       "mute": true
     },
     "units": {
-      "use_fahrenheit": false
+      "use_fahrenheit": false,
+      "use_feet": false,
+      "use_24_hour": true
     },
     "co2": {
       "auto_calibration": true,
@@ -189,6 +201,43 @@ const typePwd = computed(() => {
 
 const buttonText = computed(() => {
   return isApMode.value ? 'Connect' : 'Confirm'
+})
+
+const tempUnitLabel = computed(() => data.value.config.units.use_fahrenheit ? '°F' : '°C')
+const altitudeUnitLabel = computed(() => data.value.config.units.use_feet ? 'ft' : 'm')
+
+// An offset is a difference, not a temperature: one degree of correction is
+// 1.8 °F, with no freezing-point shift. Always stored in °C.
+const tempOffsetField = key => computed({
+  get() {
+    const celsius = data.value.config.calibration[key]
+    return data.value.config.units.use_fahrenheit
+      ? Math.round(celsius * 9 / 5 * 100) / 100
+      : celsius
+  },
+  set(value) {
+    const entered = Number(value) || 0
+    data.value.config.calibration[key] = data.value.config.units.use_fahrenheit
+      ? Math.round(entered * 5 / 9 * 100) / 100
+      : entered
+  }
+})
+
+const scd40TempOffset = tempOffsetField('scd40_temp_offset')
+const sen55TempOffset = tempOffsetField('sen55_temp_offset')
+
+// The sensor is told metres whichever way this is entered.
+const altitude = computed({
+  get() {
+    const metres = data.value.config.co2.altitude
+    return data.value.config.units.use_feet ? Math.round(metres * 3.28084) : metres
+  },
+  set(value) {
+    const entered = Number(value) || 0
+    data.value.config.co2.altitude = data.value.config.units.use_feet
+      ? Math.round(entered / 3.28084)
+      : Math.round(entered)
+  }
 })
 
 const recalibrateCo2 = () => {
@@ -616,14 +665,30 @@ const handleToggleDropdown = () => {
 
       <div class="rounded-lg mx-auto sm:max-w-sm bg-slate-100 my-4">
         <div class="bg-slate-300 rounded-t-lg p-3 sm:px-6 text-xl sm:font-semibold text-gray-600">
-          Temperature Units
+          Units
         </div>
         <div class="p-4 text-gray-600">
           <div class="my-2">
-            <label for="tempunit" class="inline-block w-48 mr-2">Display Unit</label>
+            <label for="tempunit" class="inline-block w-48 mr-2">Temperature</label>
             <select id="tempunit" class="select border bg-white rounded p-1 h-8 w-full" v-model="data.config.units.use_fahrenheit">
               <option v-for="unit in tempUnits" :value="unit.value">
                 {{ unit.name }}
+              </option>
+            </select>
+          </div>
+          <div class="my-2">
+            <label for="altitudeunit" class="inline-block w-48 mr-2">Altitude</label>
+            <select id="altitudeunit" class="select border bg-white rounded p-1 h-8 w-full" v-model="data.config.units.use_feet">
+              <option v-for="unit in altitudeUnits" :value="unit.value">
+                {{ unit.name }}
+              </option>
+            </select>
+          </div>
+          <div class="my-2">
+            <label for="clockformat" class="inline-block w-48 mr-2">Clock</label>
+            <select id="clockformat" class="select border bg-white rounded p-1 h-8 w-full" v-model="data.config.units.use_24_hour">
+              <option v-for="format in clockFormats" :value="format.value">
+                {{ format.name }}
               </option>
             </select>
           </div>
@@ -636,14 +701,14 @@ const handleToggleDropdown = () => {
         </div>
         <div class="p-4 text-gray-600">
           <div class="my-2">
-            <label for="scd40temp" class="inline-block w-48 mr-2">SCD40 Temp Offset (°C)</label>
+            <label for="scd40temp" class="inline-block w-48 mr-2">SCD40 Temp Offset ({{ tempUnitLabel }})</label>
             <input type="number" step="0.1" id="scd40temp" class="border rounded p-1 w-full" 
-                   v-model.number="data.config.calibration.scd40_temp_offset">
+                   v-model.number="scd40TempOffset">
           </div>
           <div class="my-2">
-            <label for="sen55temp" class="inline-block w-48 mr-2">SEN55 Temp Offset (°C)</label>
+            <label for="sen55temp" class="inline-block w-48 mr-2">SEN55 Temp Offset ({{ tempUnitLabel }})</label>
             <input type="number" step="0.1" id="sen55temp" class="border rounded p-1 w-full" 
-                   v-model.number="data.config.calibration.sen55_temp_offset">
+                   v-model.number="sen55TempOffset">
           </div>
           <div class="my-2">
             <label for="scd40humidity" class="inline-block w-48 mr-2">SCD40 Humidity Offset (%)</label>
@@ -675,9 +740,9 @@ const handleToggleDropdown = () => {
             </p>
           </div>
           <div class="my-2">
-            <label for="altitude" class="inline-block w-48 mr-2">Altitude (m)</label>
+            <label for="altitude" class="inline-block w-48 mr-2">Altitude ({{ altitudeUnitLabel }})</label>
             <input type="number" step="1" min="0" id="altitude" class="border rounded p-1 w-full"
-                   v-model.number="data.config.co2.altitude">
+                   v-model.number="altitude">
           </div>
           <div class="my-2">
             <button class="rounded bg-slate-300 w-full p-2 disabled:opacity-50"

@@ -142,6 +142,10 @@ const data = ref({
     "units": {
       "use_fahrenheit": false
     },
+    "co2": {
+      "auto_calibration": true,
+      "altitude": 0
+    },
     "calibration": {
       "scd40_temp_offset": 0.0,
       "sen55_temp_offset": 0.0,
@@ -176,6 +180,8 @@ const intervalInput = ref()
 const isLoading = ref(true)
 const isApMode = ref(true)
 const isSuccess = ref(false)
+const isRecalibrating = ref(false)
+const recalibrateResult = ref('')
 
 const typePwd = computed(() => {
   return showPassword.value ? 'text' : 'password'
@@ -184,6 +190,31 @@ const typePwd = computed(() => {
 const buttonText = computed(() => {
   return isApMode.value ? 'Connect' : 'Confirm'
 })
+
+const recalibrateCo2 = () => {
+  // The sensor has to have been breathing outdoor air for a few minutes
+  // before this means anything, and it says so itself if it has not.
+  isRecalibrating.value = true
+  recalibrateResult.value = ''
+  fetch('/api/v1/co2_recalibrate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target_co2: 400 })
+  })
+    .then(res => res.json().then(body => ({ ok: res.status === 200, body })))
+    .then(({ ok, body }) => {
+      recalibrateResult.value = ok
+        ? `Recalibrated to ${body.target_co2} ppm (baseline moved ${body.correction} ppm)`
+        : (body.error || 'Recalibration failed')
+    })
+    .catch(err => {
+      console.log('Recalibration failed:', err)
+      recalibrateResult.value = 'Recalibration failed'
+    })
+    .finally(() => {
+      isRecalibrating.value = false
+    })
+}
 
 onMounted(() => {
   checkDeviceMode()
@@ -221,8 +252,11 @@ const loadCurrentConfig = () => {
       }
     })
     .then(res => {
-      // Populate form with current configuration
-      data.value.config = res.config
+      // Merge rather than replace: /api/v1/config streams the device's
+      // db.json as it is on disk, and a device whose filesystem image
+      // predates a setting simply has no key for it. Replacing wholesale
+      // would leave the form bound to undefined.
+      data.value.config = { ...data.value.config, ...res.config }
       
       // Also populate individual form fields
       if (res.config.wifi) {
@@ -620,6 +654,40 @@ const handleToggleDropdown = () => {
             <label for="sen55humidity" class="inline-block w-48 mr-2">SEN55 Humidity Offset (%)</label>
             <input type="number" step="0.1" id="sen55humidity" class="border rounded p-1 w-full" 
                    v-model.number="data.config.calibration.sen55_humidity_offset">
+          </div>
+        </div>
+      </div>
+
+      <div class="rounded-lg mx-auto sm:max-w-sm bg-slate-100 my-4">
+        <div class="bg-slate-300 rounded-t-lg p-3 sm:px-6 text-xl sm:font-semibold text-gray-600">
+          CO2
+        </div>
+        <div class="p-4 text-gray-600">
+          <div class="my-2">
+            <label for="asc" class="inline-block w-48 mr-2">Self-Calibration</label>
+            <select id="asc" class="select border bg-white rounded p-1 h-8 w-full" v-model="data.config.co2.auto_calibration">
+              <option v-for="state in states" :value="state.value">
+                {{ state.name }}
+              </option>
+            </select>
+            <p class="text-xs mt-1">
+              Assumes the sensor sees outdoor air regularly. Turn it off if the device never leaves the room.
+            </p>
+          </div>
+          <div class="my-2">
+            <label for="altitude" class="inline-block w-48 mr-2">Altitude (m)</label>
+            <input type="number" step="1" min="0" id="altitude" class="border rounded p-1 w-full"
+                   v-model.number="data.config.co2.altitude">
+          </div>
+          <div class="my-2">
+            <button class="rounded bg-slate-300 w-full p-2 disabled:opacity-50"
+                    :disabled="isRecalibrating" @click="recalibrateCo2">
+              {{ isRecalibrating ? 'Recalibrating...' : 'Recalibrate to 400 ppm' }}
+            </button>
+            <p class="text-xs mt-1">
+              Leave the device in outdoor air for at least 3 minutes first, then press this.
+            </p>
+            <p v-if="recalibrateResult" class="text-xs mt-1 font-semibold">{{ recalibrateResult }}</p>
           </div>
         </div>
       </div>

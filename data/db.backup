@@ -22,7 +22,11 @@
         "units": {
             "use_fahrenheit": false
         },
-        "calibration": {
+        "co2": {
+      "auto_calibration": true,
+      "altitude": 0
+    },
+    "calibration": {
             "scd40_temp_offset": -3.0,
             "sen55_temp_offset": -3.0,
             "scd40_humidity_offset": 0.0

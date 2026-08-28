@@ -80,11 +80,13 @@ public:
         bool _held;
     };
 
-    /* Program the user's temperature corrections into the sensors
-     * themselves. Both sensors derive their humidity output from their own
-     * temperature reading, so a correction applied to the number afterwards
-     * cannot fix RH - only the sensor's offset register can. */
-    void applyTemperatureOffsets(float scd40Offset, float sen55Offset);
+    /* Program the user's corrections into the sensors themselves. Both
+     * sensors derive their humidity output from their own temperature
+     * reading, so a correction applied to the number afterwards cannot fix
+     * RH - only the sensor's offset register can. The SCD40 settings all
+     * need the sensor idle, so they are written in one go. */
+    void applySettings(float scd40Offset, float sen55Offset,
+                       bool co2AutoCalibration, uint16_t co2Altitude);
 
     bool getSCD40MeasurementResult();
     bool getSCD40CachedResult(uint16_t& co2, float& temperature, float& humidity, unsigned long maxAgeMs = 10000);

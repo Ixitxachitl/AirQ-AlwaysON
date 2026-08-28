@@ -22,12 +22,13 @@ void Sensor::unlockBus() {
 }
 
 
-void Sensor::applyTemperatureOffsets(float scd40Offset, float sen55Offset) {
+void Sensor::applySettings(float scd40Offset, float sen55Offset,
+                           bool co2AutoCalibration, uint16_t co2Altitude) {
     uint16_t error;
 
     BusLock lock(*this);
     if (!lock.held()) {
-        log_w("Could not apply temperature offsets: I2C bus busy");
+        log_w("Could not apply sensor settings: I2C bus busy");
         return;
     }
 
@@ -49,6 +50,28 @@ void Sensor::applyTemperatureOffsets(float scd40Offset, float sen55Offset) {
     } else {
         log_i("SCD40 offset register set to %.2f C (correction %.2f C)", scd40Register, scd40Offset);
     }
+    /* Automatic self-calibration assumes the sensor sees fresh air - about
+     * 400 ppm - regularly, and pulls its baseline towards that if it does
+     * not. A sensor that lives indoors and never goes outside is exactly the
+     * case where it drifts, hence the switch. Idle mode only. */
+    error = _scd4x.setAutomaticSelfCalibration(co2AutoCalibration ? 1 : 0);
+    if (error) {
+        errorToString(error, _errorMessage, 256);
+        log_w("Error trying to execute setAutomaticSelfCalibration(): %s", _errorMessage);
+    } else {
+        log_i("SCD40 automatic self-calibration %s", co2AutoCalibration ? "enabled" : "disabled");
+    }
+
+    /* CO2 readings are pressure dependent, and the sensor compensates from
+     * the altitude it is told. Idle mode only. */
+    error = _scd4x.setSensorAltitude(co2Altitude);
+    if (error) {
+        errorToString(error, _errorMessage, 256);
+        log_w("Error trying to execute setSensorAltitude(): %s", _errorMessage);
+    } else {
+        log_i("SCD40 sensor altitude set to %um", co2Altitude);
+    }
+
     error = _scd4x.startPeriodicMeasurement();
     if (error) {
         errorToString(error, _errorMessage, 256);

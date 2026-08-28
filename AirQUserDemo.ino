@@ -336,7 +336,12 @@ void setup() {
     /** Both sensors compensate their own output from their offset register,
      *  humidity included, so the corrections have to go into the sensors
      *  rather than being added to the numbers they return. */
-    sensor.applyTemperatureOffsets(db.calibration.scd40TempOffset, db.calibration.sen55TempOffset);
+    sensor.applySettings(
+        db.calibration.scd40TempOffset,
+        db.calibration.sen55TempOffset,
+        db.co2.autoCalibration,
+        db.co2.altitude
+    );
 
     /** fixme: 超时处理 */
     bool isDataReady = false;

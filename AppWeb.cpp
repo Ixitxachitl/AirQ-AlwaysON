@@ -575,6 +575,15 @@ static void postConfig() {
         }
     }
 
+    cJSON *co2Object = cJSON_GetObjectItem(configObject, "co2");
+    if (co2Object) {
+        cJSON *ascObject = cJSON_GetObjectItem(co2Object, "auto_calibration");
+        cJSON *altitudeObject = cJSON_GetObjectItem(co2Object, "altitude");
+
+        if (ascObject) db.co2.autoCalibration = cJSON_IsTrue(ascObject);
+        if (altitudeObject) db.co2.altitude = (uint16_t)cJSON_GetNumberValue(altitudeObject);
+    }
+
     cJSON *calibrationObject = cJSON_GetObjectItem(configObject, "calibration");
     if (calibrationObject) {
         cJSON *scd40TempObj = cJSON_GetObjectItem(calibrationObject, "scd40_temp_offset");
@@ -597,9 +606,14 @@ static void postConfig() {
 
     db.saveToFile();
     db.saveToNVS();  // Also save user settings to NVS
-    // Push the corrections into the sensors now rather than at the next
-    // boot, so the change shows up on the following reading.
-    sensor.applyTemperatureOffsets(db.calibration.scd40TempOffset, db.calibration.sen55TempOffset);
+    // Push the settings into the sensors now rather than at the next boot,
+    // so the change shows up on the following reading.
+    sensor.applySettings(
+        db.calibration.scd40TempOffset,
+        db.calibration.sen55TempOffset,
+        db.co2.autoCalibration,
+        db.co2.altitude
+    );
 
     server.send(200, "application/json", server.arg("plain"));
     log_d("POST /api/v1/config response: '%s'", content.c_str());

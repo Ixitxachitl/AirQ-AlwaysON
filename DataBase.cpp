@@ -16,6 +16,7 @@ void DataBase::saveToFile() {
     cJSON *buzzerObject = NULL;
     cJSON *unitsObject = NULL;
     cJSON *calibrationObject = NULL;
+    cJSON *co2Object = NULL;
     File configfile;
     char *str = NULL;
 
@@ -87,6 +88,14 @@ void DataBase::saveToFile() {
     cJSON_AddNumberToObject(calibrationObject, "scd40_humidity_offset", calibration.scd40HumidityOffset);
     cJSON_AddNumberToObject(calibrationObject, "sen55_humidity_offset", calibration.sen55HumidityOffset);
 
+    co2Object = cJSON_CreateObject();
+    if (co2Object == NULL) {
+        goto OUT;
+    }
+    cJSON_AddItemToObject(configObject, "co2", co2Object);
+    cJSON_AddBoolToObject(co2Object, "auto_calibration", co2.autoCalibration);
+    cJSON_AddNumberToObject(co2Object, "altitude", co2.altitude);
+
     cJSON_AddStringToObject(configObject, "nickname", nickname.c_str());
 
     cJSON_AddBoolToObject(rootObject, "test", isFactoryTestMode);
@@ -127,6 +136,10 @@ void DataBase::dump() {
 
     log_d("  units:");
     log_d("    use_fahrenheit: %d", units.useFahrenheit);
+
+    log_d("  co2:");
+    log_d("    auto_calibration: %d", co2.autoCalibration);
+    log_d("    altitude: %u", co2.altitude);
 
     log_d("  nickname: %s", nickname.c_str());
     log_d("  isFactoryTestMode: %d", isFactoryTestMode);
@@ -215,6 +228,19 @@ void DataBase::loadFromFile(void) {
         calibration.sen55HumidityOffset = 0.0f;
     }
 
+    cJSON *co2Object = cJSON_GetObjectItem(configObject, "co2");
+    if (co2Object) {
+        cJSON *ascObject = cJSON_GetObjectItem(co2Object, "auto_calibration");
+        cJSON *altitudeObject = cJSON_GetObjectItem(co2Object, "altitude");
+
+        // ASC is on unless the config says otherwise, matching the sensor default
+        co2.autoCalibration = ascObject ? cJSON_IsTrue(ascObject) : true;
+        co2.altitude = altitudeObject ? (uint16_t)cJSON_GetNumberValue(altitudeObject) : 0;
+    } else {
+        co2.autoCalibration = true;
+        co2.altitude = 0;
+    }
+
     cJSON *nicknameObject = cJSON_GetObjectItem(configObject, "nickname");
     if (nicknameObject) {
         nickname = String(nicknameObject->valuestring);
@@ -245,6 +271,8 @@ void DataBase::saveToNVS() {
     prefs.putFloat("sen55_hum", calibration.sen55HumidityOffset);
     
     // Save other user settings (shortened keys)
+    prefs.putBool("asc", co2.autoCalibration);
+    prefs.putUShort("alt", co2.altitude);
     prefs.putBool("use_f", units.useFahrenheit);
     prefs.putBool("buzzer", buzzer.onoff);
     prefs.putUInt("interval", rtc.sleepInterval);
@@ -282,6 +310,8 @@ void DataBase::loadFromNVS() {
                   calibration.sen55TempOffset, calibration.sen55HumidityOffset);
     
     // Load other user settings (shortened keys)
+    co2.autoCalibration = prefs.getBool("asc", true);
+    co2.altitude = prefs.getUShort("alt", 0);
     units.useFahrenheit = prefs.getBool("use_f", false);
     buzzer.onoff = prefs.getBool("buzzer", true);
     rtc.sleepInterval = prefs.getUInt("interval", 30);

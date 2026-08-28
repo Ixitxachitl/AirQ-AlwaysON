@@ -42,6 +42,8 @@ public:
     } buzzer;
     struct {
         bool useFahrenheit; // true for °F, false for °C
+        bool useFeet;       // true for ft, false for m (altitude entry)
+        bool use24Hour;     // true for a 24-hour clock, false for 12-hour
     } units;
     struct {
         bool     autoCalibration;  // SCD40 automatic self-calibration (ASC)

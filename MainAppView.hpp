@@ -40,6 +40,10 @@ private:
     // time
 
     const lgfx::IFont* _timeTimeFont = &fonts::FreeSansBold18pt7b;
+    // A 12-hour time plus its AM/PM marker does not fit the field at the
+    // full size, so it drops to these when it has to.
+    const lgfx::IFont* _timeTimeFontCompact = &fonts::FreeSansBold12pt7b;
+    const lgfx::IFont* _timeMeridiemFont = &fonts::DejaVu12;
     const lgfx::IFont* _timeDateFont = &fonts::DejaVu12;
 
     int32_t _timeBaseCursorX = 2;

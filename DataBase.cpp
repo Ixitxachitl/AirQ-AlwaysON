@@ -77,6 +77,8 @@ void DataBase::saveToFile() {
     }
     cJSON_AddItemToObject(configObject, "units", unitsObject);
     cJSON_AddBoolToObject(unitsObject, "use_fahrenheit", units.useFahrenheit);
+    cJSON_AddBoolToObject(unitsObject, "use_feet", units.useFeet);
+    cJSON_AddBoolToObject(unitsObject, "use_24_hour", units.use24Hour);
 
     calibrationObject = cJSON_CreateObject();
     if (calibrationObject == NULL) {
@@ -136,6 +138,8 @@ void DataBase::dump() {
 
     log_d("  units:");
     log_d("    use_fahrenheit: %d", units.useFahrenheit);
+    log_d("    use_feet: %d", units.useFeet);
+    log_d("    use_24_hour: %d", units.use24Hour);
 
     log_d("  co2:");
     log_d("    auto_calibration: %d", co2.autoCalibration);
@@ -203,10 +207,17 @@ void DataBase::loadFromFile(void) {
     }
 
     cJSON *unitsObject = cJSON_GetObjectItem(configObject, "units");
-    if (unitsObject && cJSON_IsTrue(cJSON_GetObjectItem(unitsObject, "use_fahrenheit"))) {
-        units.useFahrenheit = true;
+    if (unitsObject) {
+        cJSON *use24HourObject = cJSON_GetObjectItem(unitsObject, "use_24_hour");
+
+        units.useFahrenheit = cJSON_IsTrue(cJSON_GetObjectItem(unitsObject, "use_fahrenheit"));
+        units.useFeet = cJSON_IsTrue(cJSON_GetObjectItem(unitsObject, "use_feet"));
+        // Absent means the 24-hour clock the device has always shown
+        units.use24Hour = use24HourObject ? cJSON_IsTrue(use24HourObject) : true;
     } else {
         units.useFahrenheit = false; // Default to Celsius
+        units.useFeet = false;       // and metres
+        units.use24Hour = true;      // and a 24-hour clock
     }
 
     cJSON *calibrationObject = cJSON_GetObjectItem(configObject, "calibration");
@@ -274,6 +285,8 @@ void DataBase::saveToNVS() {
     prefs.putBool("asc", co2.autoCalibration);
     prefs.putUShort("alt", co2.altitude);
     prefs.putBool("use_f", units.useFahrenheit);
+    prefs.putBool("use_ft", units.useFeet);
+    prefs.putBool("use_24h", units.use24Hour);
     prefs.putBool("buzzer", buzzer.onoff);
     prefs.putUInt("interval", rtc.sleepInterval);
     prefs.putString("ntp0", ntp.ntpServer0);
@@ -313,6 +326,8 @@ void DataBase::loadFromNVS() {
     co2.autoCalibration = prefs.getBool("asc", true);
     co2.altitude = prefs.getUShort("alt", 0);
     units.useFahrenheit = prefs.getBool("use_f", false);
+    units.useFeet = prefs.getBool("use_ft", false);
+    units.use24Hour = prefs.getBool("use_24h", true);
     buzzer.onoff = prefs.getBool("buzzer", true);
     rtc.sleepInterval = prefs.getUInt("interval", 30);
     ntp.ntpServer0 = prefs.getString("ntp0", "pool.ntp.org");

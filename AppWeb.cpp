@@ -628,11 +628,13 @@ static void postConfig() {
 
     unitsObject = cJSON_GetObjectItem(configObject, "units");
     if (unitsObject) {
-        if (cJSON_IsTrue(cJSON_GetObjectItem(unitsObject, "use_fahrenheit"))) {
-            db.units.useFahrenheit = true;
-        } else {
-            db.units.useFahrenheit = false;
-        }
+        cJSON *fahrenheitObject = cJSON_GetObjectItem(unitsObject, "use_fahrenheit");
+        cJSON *feetObject = cJSON_GetObjectItem(unitsObject, "use_feet");
+        cJSON *use24HourObject = cJSON_GetObjectItem(unitsObject, "use_24_hour");
+
+        if (fahrenheitObject) db.units.useFahrenheit = cJSON_IsTrue(fahrenheitObject);
+        if (feetObject) db.units.useFeet = cJSON_IsTrue(feetObject);
+        if (use24HourObject) db.units.use24Hour = cJSON_IsTrue(use24HourObject);
     }
 
     cJSON *co2Object = cJSON_GetObjectItem(configObject, "co2");

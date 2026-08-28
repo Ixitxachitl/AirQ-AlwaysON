@@ -546,7 +546,58 @@ void StatusView::updateTime(const char *time, const char *date)
 {
     _timeCanvas->clear(TFT_WHITE);
     _dateCanvas->clear(TFT_WHITE);
-    _timeCanvas->drawCenterString(time, _timeCanvas->width() / 2, 0, _timeTimeFont);
+
+    // The RTC hands over a 24-hour "HH:MM". Whether to show it that way is a
+    // display choice, so it is made here rather than in Sensor.
+    char clock[8] = { 0 };
+    const char *meridiem = NULL;
+    int hours = 0;
+    int minutes = 0;
+
+    if (!db.units.use24Hour && sscanf(time, "%d:%d", &hours, &minutes) == 2) {
+        meridiem = (hours < 12) ? "AM" : "PM";
+        int clockHours = hours % 12;
+        if (clockHours == 0) {
+            clockHours = 12;    // midnight and noon are 12, not 0
+        }
+        snprintf(clock, sizeof(clock), "%d:%02d", clockHours, minutes);
+    } else {
+        snprintf(clock, sizeof(clock), "%s", time);
+    }
+
+    int32_t meridiemWidth = meridiem
+                            ? _timeCanvas->textWidth(meridiem, _timeMeridiemFont) + _padding
+                            : 0;
+
+    // "12:59 PM" is wider than the field at the full size. Drop a size when
+    // it does not fit rather than letting it run off the edge.
+    const lgfx::IFont *clockFont = _timeTimeFont;
+    if (_timeCanvas->textWidth(clock, clockFont) + meridiemWidth > _timeCanvas->width()) {
+        clockFont = _timeTimeFontCompact;
+    }
+
+    int32_t clockWidth = _timeCanvas->textWidth(clock, clockFont);
+    int32_t clockHeight = _timeCanvas->fontHeight(clockFont);
+    int32_t clockX = (_timeCanvas->width() - clockWidth - meridiemWidth) / 2;
+    int32_t clockY = (_timeCanvas->height() - clockHeight) / 2;
+    if (clockX < 0) {
+        clockX = 0;
+    }
+    if (clockY < 0) {
+        clockY = 0;
+    }
+
+    _timeCanvas->drawString(clock, clockX, clockY, clockFont);
+    if (meridiem) {
+        // Sit the marker on the same baseline as the digits.
+        _timeCanvas->drawString(
+            meridiem,
+            clockX + clockWidth + _padding,
+            clockY + clockHeight - _timeCanvas->fontHeight(_timeMeridiemFont),
+            _timeMeridiemFont
+        );
+    }
+
     _dateCanvas->drawCenterString(date, _dateCanvas->width() / 2, 0, _timeDateFont);
 
     _updateImpl(_timeCanvas, _timeCanvasX, _timeCanvasY);

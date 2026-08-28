@@ -96,3 +96,11 @@
  * 屏幕倒计时的更新粒度，单位是秒，0表示只随整屏刷新
  */
 #define AIRQ_COUNTDOWN_DISPLAY_STEP 0
+
+/* Temperature offset the SCD4x ships with, in degrees Celsius. The sensor
+ * subtracts its offset register from the raw reading, so a correction of
+ * +1 degree means writing 4.0 - 1.0 into the register.
+ *
+ * SCD4x出厂时的温度偏移值，单位是摄氏度
+ */
+#define SCD40_FACTORY_TEMP_OFFSET 4.0f

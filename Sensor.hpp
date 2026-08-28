@@ -55,6 +55,12 @@ public:
 
     ~Sensor() {}
 
+    /* Program the user's temperature corrections into the sensors
+     * themselves. Both sensors derive their humidity output from their own
+     * temperature reading, so a correction applied to the number afterwards
+     * cannot fix RH - only the sensor's offset register can. */
+    void applyTemperatureOffsets(float scd40Offset, float sen55Offset);
+
     bool getSCD40MeasurementResult();
     bool getSCD40CachedResult(uint16_t& co2, float& temperature, float& humidity, unsigned long maxAgeMs = 10000);
     bool getSEN55MeasurementResult();

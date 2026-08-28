@@ -289,12 +289,11 @@ static void getStatus() {
         cJSON_AddNumberToObject(sen55Object, "pm2.5", massConcentrationPm2p5);
         cJSON_AddNumberToObject(sen55Object, "pm4.0", massConcentrationPm4p0);
         cJSON_AddNumberToObject(sen55Object, "pm10.0", massConcentrationPm10p0);
-        // Apply SEN55 humidity calibration offset
+        // The temperature correction lives in the sensor's offset register,
+        // so ambientTemperature is already corrected; humidity gets the trim.
         float calibratedSen55Humidity = ambientHumidity + db.calibration.sen55HumidityOffset;
         cJSON_AddNumberToObject(sen55Object, "humidity", calibratedSen55Humidity);
-        // Apply SEN55 temperature calibration offset in software
-        float calibratedSen55Temperature = ambientTemperature + db.calibration.sen55TempOffset;
-        cJSON_AddNumberToObject(sen55Object, "temperature", calibratedSen55Temperature);
+        cJSON_AddNumberToObject(sen55Object, "temperature", ambientTemperature);
         cJSON_AddNumberToObject(sen55Object, "voc", vocIndex);
         cJSON_AddNumberToObject(sen55Object, "nox", noxIndex);
     } else {
@@ -318,13 +317,12 @@ static void getStatus() {
 
     cJSON_AddItemToObject(rspObject, "scd40", scd40Object);
     if (scd40Valid) {
-        // Apply calibration offsets
-        float calibratedTemp = temperature + db.calibration.scd40TempOffset;
+        // Temperature is corrected by the sensor itself; humidity gets the trim.
         float calibratedHumidity = humidity + db.calibration.scd40HumidityOffset;
 
         cJSON_AddNumberToObject(scd40Object, "co2", co2);
         cJSON_AddNumberToObject(scd40Object, "humidity", calibratedHumidity);
-        cJSON_AddNumberToObject(scd40Object, "temperature", calibratedTemp);
+        cJSON_AddNumberToObject(scd40Object, "temperature", temperature);
     } else {
         // No valid data available, return 0
         cJSON_AddNumberToObject(scd40Object, "co2", 0);
@@ -600,6 +598,9 @@ static void postConfig() {
 
     db.saveToFile();
     db.saveToNVS();  // Also save user settings to NVS
+    // Push the corrections into the sensors now rather than at the next
+    // boot, so the change shows up on the following reading.
+    sensor.applyTemperatureOffsets(db.calibration.scd40TempOffset, db.calibration.sen55TempOffset);
 
     server.send(200, "application/json", server.arg("plain"));
     log_d("POST /api/v1/config response: '%s'", content.c_str());

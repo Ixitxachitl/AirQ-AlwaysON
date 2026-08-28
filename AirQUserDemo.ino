@@ -325,14 +325,6 @@ void setup() {
             errorToString(error, errorMessage, 256);
             log_w("Error trying to execute deviceReset(): %s", errorMessage);
         }
-        float tempOffset = db.calibration.sen55TempOffset;  // Use calibrated offset from database
-        error = sen5x.setTemperatureOffsetSimple(tempOffset);
-        if (error) {
-            errorToString(error, errorMessage, 256);
-            log_w("Error trying to execute setTemperatureOffsetSimple(): %s", errorMessage);
-        } else {
-            log_i("Temperature Offset set to %f deg. Celsius (SEN54/SEN55 only)", tempOffset);
-        }
         /** Start Measurement */
         error = sen5x.startMeasurement();
         if (error) {
@@ -340,6 +332,11 @@ void setup() {
             log_w("Error trying to execute startMeasurement(): %s", errorMessage);
         }
     }
+
+    /** Both sensors compensate their own output from their offset register,
+     *  humidity included, so the corrections have to go into the sensors
+     *  rather than being added to the numbers they return. */
+    sensor.applyTemperatureOffsets(db.calibration.scd40TempOffset, db.calibration.sen55TempOffset);
 
     /** fixme: 超时处理 */
     bool isDataReady = false;
@@ -521,21 +518,15 @@ void mainApp(ButtonEvent_t *buttonEvent) {
             displaySen55Humidity = displaySen55Temp = displayVoc = displayNox = 0.0f;
         }
 
-        // Apply calibration offsets for display (same as web API)
-        float calibratedScd40Temp = displayTemp + db.calibration.scd40TempOffset;
+        // Temperature corrections are programmed into the sensors, so what
+        // comes back is already corrected. Only the humidity trim is applied
+        // here (same as the web API).
         float calibratedScd40Humidity = displayHumidity + db.calibration.scd40HumidityOffset;
-        float calibratedSen55Temp = displaySen55Temp + db.calibration.sen55TempOffset;
         float calibratedSen55Humidity = displaySen55Humidity + db.calibration.sen55HumidityOffset;
-
-        // Debug logging for calibration
-        log_i("SCD40 raw: %.2f°C, offset: %.2f, calibrated: %.2f°C",
-              displayTemp, db.calibration.scd40TempOffset, calibratedScd40Temp);
-        log_i("SEN55 raw: %.2f°C, offset: %.2f, calibrated: %.2f°C",
-              displaySen55Temp, db.calibration.sen55TempOffset, calibratedSen55Temp);
 
         statusView.updateSCD40(
             displayCo2,
-            calibratedScd40Temp,
+            displayTemp,
             calibratedScd40Humidity
         );
         statusView.updatePower(sensor.battery.raw);
@@ -546,7 +537,7 @@ void mainApp(ButtonEvent_t *buttonEvent) {
             displayPm4p0,
             displayPm10p0,
             calibratedSen55Humidity,
-            calibratedSen55Temp,
+            displaySen55Temp,
             displayVoc,
             displayNox
         );

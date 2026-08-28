@@ -4,6 +4,51 @@
 #include <esp_adc_cal.h>
 #include <cmath>
 
+void Sensor::applyTemperatureOffsets(float scd40Offset, float sen55Offset) {
+    uint16_t error;
+
+    /* SCD4x: the offset register is subtracted from the raw reading, and the
+     * sensor compensates its humidity output with it too. Our config stores
+     * a correction to add to the reading, so it goes in negated, relative to
+     * the offset the sensor ships with. Only writable in idle mode. */
+    float scd40Register = SCD40_FACTORY_TEMP_OFFSET - scd40Offset;
+    error = _scd4x.stopPeriodicMeasurement();
+    if (error) {
+        errorToString(error, _errorMessage, 256);
+        log_w("Error trying to execute stopPeriodicMeasurement(): %s", _errorMessage);
+    }
+    delay(500);
+    error = _scd4x.setTemperatureOffset(scd40Register);
+    if (error) {
+        errorToString(error, _errorMessage, 256);
+        log_w("Error trying to execute setTemperatureOffset(): %s", _errorMessage);
+    } else {
+        log_i("SCD40 offset register set to %.2f C (correction %.2f C)", scd40Register, scd40Offset);
+    }
+    error = _scd4x.startPeriodicMeasurement();
+    if (error) {
+        errorToString(error, _errorMessage, 256);
+        log_w("Error trying to execute startPeriodicMeasurement(): %s", _errorMessage);
+    }
+
+    /* SEN5x adds its offset register to the raw reading instead of
+     * subtracting it, so the stored correction goes in as-is. Writable while
+     * the sensor is measuring. */
+    error = _sen5x.setTemperatureOffsetSimple(sen55Offset);
+    if (error) {
+        errorToString(error, _errorMessage, 256);
+        log_w("Error trying to execute setTemperatureOffsetSimple(): %s", _errorMessage);
+    } else {
+        log_i("SEN55 offset register set to %.2f C", sen55Offset);
+    }
+
+    /* Samples taken under the old offsets are not comparable with what the
+     * sensors will report from here on. */
+    scd40LastGood.hasValidData = false;
+    sen55LastGood.hasValidData = false;
+}
+
+
 bool Sensor::getSCD40MeasurementResult() {
     // Read Measurement  SCD40
     // uint16_t co2 = 0;

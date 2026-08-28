@@ -56,6 +56,7 @@ public:
 
         // Recursive: the cached readers call the raw readers, and both lock.
         _busMutex = xSemaphoreCreateRecursiveMutex();
+        _periodicSince = 0;
     }
 
     ~Sensor() {}
@@ -87,6 +88,13 @@ public:
      * need the sensor idle, so they are written in one go. */
     void applySettings(float scd40Offset, float sen55Offset,
                        bool co2AutoCalibration, uint16_t co2Altitude);
+
+    /* Tell the SCD40 what the air around it actually is, so it can correct
+     * its own baseline. Only meaningful once the sensor has been measuring
+     * that air for SCD40_FRC_WARMUP_TIME - typically outdoors, against
+     * SCD40_FRC_TARGET_DEFAULT - and refused before then. On success
+     * correction is what the sensor moved its baseline by, in ppm. */
+    bool recalibrateCo2(uint16_t targetCo2Ppm, int16_t &correction);
 
     bool getSCD40MeasurementResult();
     bool getSCD40CachedResult(uint16_t& co2, float& temperature, float& humidity, unsigned long maxAgeMs = 10000);
@@ -152,6 +160,7 @@ private:
 
     char _errorMessage[256];
     SemaphoreHandle_t _busMutex;
+    uint32_t _periodicSince;    // millis() when periodic measurement last started
 };
 
 extern Sensor sensor;

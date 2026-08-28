@@ -31,6 +31,7 @@ static void getInfo();
 static void getConfig();
 static void postConfig();
 static void postAPControl();
+static void postCo2Recalibrate();
 static void webTask(void *);
 
 
@@ -56,6 +57,13 @@ void appWebServer(void) {
     server.on("/api/v1/config", HTTP_GET, getConfig);
     server.on("/api/v1/config", HTTP_POST, postConfig);
     server.on("/api/v1/ap_control", HTTP_POST, postAPControl);
+    server.on("/api/v1/co2_recalibrate", HTTP_POST, postCo2Recalibrate);
+    server.on("/api/v1/co2_recalibrate", HTTP_OPTIONS, []() {
+        server.sendHeader("Access-Control-Allow-Origin", "*");
+        server.sendHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+        server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+        server.send(200, "text/plain", "");
+    });
     // called when the url is not defined here
     server.onNotFound([]() {
         server.send(404, "text/plain", "FileNotFound");
@@ -238,6 +246,58 @@ static void postEzDataConfig() {
 
     cJSON_Delete(reqObject);
     cJSON_Delete(rspObject);
+    return;
+}
+
+
+static void postCo2Recalibrate() {
+    // Add CORS headers
+    server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+    server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+
+    cJSON *reqObject = NULL;
+    cJSON *rspObject = NULL;
+    char *str = NULL;
+    uint16_t targetCo2 = SCD40_FRC_TARGET_DEFAULT;
+    int16_t correction = 0;
+    bool ok = false;
+
+    String content = server.arg("plain");
+    log_d("POST /api/v1/co2_recalibrate content: '%s'", content.c_str());
+
+    if (content.length() > 0) {
+        reqObject = cJSON_Parse(content.c_str());
+        if (reqObject) {
+            cJSON *targetObject = cJSON_GetObjectItem(reqObject, "target_co2");
+            if (targetObject) {
+                targetCo2 = (uint16_t)cJSON_GetNumberValue(targetObject);
+            }
+        }
+    }
+
+    ok = sensor.recalibrateCo2(targetCo2, correction);
+
+    rspObject = cJSON_CreateObject();
+    if (rspObject != NULL) {
+        cJSON_AddBoolToObject(rspObject, "status", ok);
+        cJSON_AddNumberToObject(rspObject, "target_co2", targetCo2);
+        if (ok) {
+            cJSON_AddNumberToObject(rspObject, "correction", correction);
+        } else {
+            cJSON_AddStringToObject(rspObject, "error",
+                "the sensor has to measure the target concentration "
+                "undisturbed for a few minutes before it can be recalibrated");
+        }
+        str = cJSON_Print(rspObject);
+        // 409: the request is fine, the sensor is just not in a state to honour it
+        server.send(ok ? 200 : 409, "application/json", str);
+        log_d("POST /api/v1/co2_recalibrate response: '%s'", str);
+    }
+
+    free(str);
+    cJSON_Delete(rspObject);
+    cJSON_Delete(reqObject);
     return;
 }
 

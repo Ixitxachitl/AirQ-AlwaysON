@@ -104,3 +104,19 @@
  * SCD4x出厂时的温度偏移值，单位是摄氏度
  */
 #define SCD40_FACTORY_TEMP_OFFSET 4.0f
+
+/* How long the SCD40 has to have been measuring undisturbed before a forced
+ * recalibration is accepted, unit is milliseconds. Sensirion asks for at
+ * least 3 minutes at a constant, known CO2 concentration; recalibrating
+ * before that just writes a wrong baseline.
+ *
+ * 强制重新校准前SCD40需要连续测量的时间，单位是毫秒
+ */
+#define SCD40_FRC_WARMUP_TIME 180000
+
+/* CO2 concentration a forced recalibration targets when the request does not
+ * name one, unit is ppm. Outdoor air is around 400 ppm.
+ *
+ * 强制重新校准的默认目标浓度，单位是ppm
+ */
+#define SCD40_FRC_TARGET_DEFAULT 400

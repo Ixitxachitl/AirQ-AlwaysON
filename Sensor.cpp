@@ -77,6 +77,7 @@ void Sensor::applySettings(float scd40Offset, float sen55Offset,
         errorToString(error, _errorMessage, 256);
         log_w("Error trying to execute startPeriodicMeasurement(): %s", _errorMessage);
     }
+    _periodicSince = millis();
 
     /* SEN5x adds its offset register to the raw reading instead of
      * subtracting it, so the stored correction goes in as-is. Writable while
@@ -93,6 +94,63 @@ void Sensor::applySettings(float scd40Offset, float sen55Offset,
      * sensors will report from here on. */
     scd40LastGood.hasValidData = false;
     sen55LastGood.hasValidData = false;
+}
+
+
+bool Sensor::recalibrateCo2(uint16_t targetCo2Ppm, int16_t &correction) {
+    uint16_t error;
+    uint16_t frcCorrection = 0xFFFF;
+
+    BusLock lock(*this);
+    if (!lock.held()) {
+        log_w("Could not recalibrate CO2: I2C bus busy");
+        return false;
+    }
+
+    /* The sensor works out its correction from what it has been measuring,
+     * so recalibrating a sensor that has just been restarted - or that has
+     * spent the warmup somewhere else - writes a baseline that is simply
+     * wrong. Refuse rather than silently make the readings worse. */
+    if (_periodicSince == 0 || (millis() - _periodicSince) < SCD40_FRC_WARMUP_TIME) {
+        log_w("SCD40 forced recalibration needs %ums of undisturbed measurement first",
+              SCD40_FRC_WARMUP_TIME);
+        return false;
+    }
+
+    error = _scd4x.stopPeriodicMeasurement();
+    if (error) {
+        errorToString(error, _errorMessage, 256);
+        log_w("Error trying to execute stopPeriodicMeasurement(): %s", _errorMessage);
+    }
+    delay(500);
+
+    error = _scd4x.performForcedRecalibration(targetCo2Ppm, frcCorrection);
+    if (error) {
+        errorToString(error, _errorMessage, 256);
+        log_w("Error trying to execute performForcedRecalibration(): %s", _errorMessage);
+    }
+
+    uint16_t startError = _scd4x.startPeriodicMeasurement();
+    if (startError) {
+        errorToString(startError, _errorMessage, 256);
+        log_w("Error trying to execute startPeriodicMeasurement(): %s", _errorMessage);
+    }
+    _periodicSince = millis();
+
+    /* Whatever the sensor reported before is on the old baseline. */
+    scd40LastGood.hasValidData = false;
+
+    if (error) {
+        return false;
+    }
+    if (frcCorrection == 0xFFFF) {
+        log_w("SCD40 rejected the forced recalibration");
+        return false;
+    }
+
+    correction = (int16_t)(frcCorrection - 0x8000);
+    log_i("SCD40 recalibrated to %uppm, baseline moved by %dppm", targetCo2Ppm, correction);
+    return true;
 }
 
 

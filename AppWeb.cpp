@@ -10,6 +10,7 @@
 
 #include "config.h"
 #include "DataBase.hpp"
+#include "Sensor.hpp"
 
 WebServer server(80);
 static TaskHandle_t webTaskHandler;
@@ -17,6 +18,8 @@ bool webServerState = false;
 
 extern SensirionI2CScd4x scd4x;
 extern SensirionI2CSen5x sen5x;
+extern Sensor sensor;
+extern DataBase db;
 
 static void postWiFiConnect();
 static void getWiFiStatus();
@@ -222,6 +225,23 @@ static void getStatus() {
     cJSON *scd40Object = NULL;
     char *str = NULL;
 
+    // Declare SCD40 variables early to avoid goto issues
+    uint16_t co2 = 0;
+    float humidity = 0.0f;
+    float temperature = 0.0f;
+    bool scd40Valid = false;
+
+    // Declare all variables before any goto statements
+    float massConcentrationPm1p0;
+    float massConcentrationPm2p5;
+    float massConcentrationPm4p0;
+    float massConcentrationPm10p0;
+    float ambientHumidity;
+    float ambientTemperature;
+    float vocIndex;
+    float noxIndex;
+    bool sen55Valid = false;
+
     rspObject = cJSON_CreateObject();
     if (rspObject == NULL) {
         goto OUT1;
@@ -231,46 +251,53 @@ static void getStatus() {
     if (sen55Object == NULL) {
         goto OUT;
     }
-    float massConcentrationPm1p0;
-    float massConcentrationPm2p5;
-    float massConcentrationPm4p0;
-    float massConcentrationPm10p0;
-    float ambientHumidity;
-    float ambientTemperature;
-    float vocIndex;
-    float noxIndex;
-    sen5x.readMeasuredValues(
-        massConcentrationPm1p0,
-        massConcentrationPm2p5,
-        massConcentrationPm4p0,
-        massConcentrationPm10p0,
-        ambientHumidity,
-        ambientTemperature,
-        vocIndex,
-        noxIndex
-    );
+
+    // Use cached reading system for consistency - allows 10 second old readings
+    sen55Valid = sensor.getSEN55CachedResult(massConcentrationPm1p0, massConcentrationPm2p5,
+                                             massConcentrationPm4p0, massConcentrationPm10p0,
+                                             ambientHumidity, ambientTemperature,
+                                             vocIndex, noxIndex, 10000);
+
     cJSON_AddItemToObject(rspObject, "sen55", sen55Object);
-    cJSON_AddNumberToObject(sen55Object, "pm1.0", massConcentrationPm1p0);
-    cJSON_AddNumberToObject(sen55Object, "pm2.5", massConcentrationPm2p5);
-    cJSON_AddNumberToObject(sen55Object, "pm4.0", massConcentrationPm4p0);
-    cJSON_AddNumberToObject(sen55Object, "pm10.0", massConcentrationPm10p0);
-    cJSON_AddNumberToObject(sen55Object, "humidity", ambientHumidity);
-    cJSON_AddNumberToObject(sen55Object, "temperature", ambientTemperature);
-    cJSON_AddNumberToObject(sen55Object, "voc", vocIndex);
-    cJSON_AddNumberToObject(sen55Object, "nox", noxIndex);
+    if (sen55Valid) {
+        cJSON_AddNumberToObject(sen55Object, "pm1.0", massConcentrationPm1p0);
+        cJSON_AddNumberToObject(sen55Object, "pm2.5", massConcentrationPm2p5);
+        cJSON_AddNumberToObject(sen55Object, "pm4.0", massConcentrationPm4p0);
+        cJSON_AddNumberToObject(sen55Object, "pm10.0", massConcentrationPm10p0);
+        cJSON_AddNumberToObject(sen55Object, "humidity", ambientHumidity);
+        cJSON_AddNumberToObject(sen55Object, "temperature", ambientTemperature);
+        cJSON_AddNumberToObject(sen55Object, "voc", vocIndex);
+        cJSON_AddNumberToObject(sen55Object, "nox", noxIndex);
+    } else {
+        // No valid data available, return 0/NaN values
+        cJSON_AddNumberToObject(sen55Object, "pm1.0", 0.0);
+        cJSON_AddNumberToObject(sen55Object, "pm2.5", 0.0);
+        cJSON_AddNumberToObject(sen55Object, "pm4.0", 0.0);
+        cJSON_AddNumberToObject(sen55Object, "pm10.0", 0.0);
+        cJSON_AddNumberToObject(sen55Object, "humidity", 0.0);
+        cJSON_AddNumberToObject(sen55Object, "temperature", 0.0);
+        cJSON_AddNumberToObject(sen55Object, "voc", 0.0);
+        cJSON_AddNumberToObject(sen55Object, "nox", 0.0);
+    }
 
     scd40Object = cJSON_CreateObject();
     if (scd40Object == NULL) {
         goto OUT;
     }
-    uint16_t co2;
-    float humidity;
-    float temperature;
-    getSCD40MeasurementResult(scd4x, co2, humidity, temperature);
+    // Use cached reading system for consistency - allows 10 second old readings
+    scd40Valid = sensor.getSCD40CachedResult(co2, temperature, humidity, 10000);
+
     cJSON_AddItemToObject(rspObject, "scd40", scd40Object);
-    cJSON_AddNumberToObject(scd40Object, "co2", co2);
-    cJSON_AddNumberToObject(scd40Object, "humidity", humidity);
-    cJSON_AddNumberToObject(scd40Object, "temperature", temperature);
+    if (scd40Valid) {
+        cJSON_AddNumberToObject(scd40Object, "co2", co2);
+        cJSON_AddNumberToObject(scd40Object, "humidity", humidity);
+        cJSON_AddNumberToObject(scd40Object, "temperature", temperature);
+    } else {
+        // No valid data available, return 0
+        cJSON_AddNumberToObject(scd40Object, "co2", 0);
+        cJSON_AddNumberToObject(scd40Object, "humidity", 0.0);
+        cJSON_AddNumberToObject(scd40Object, "temperature", 0.0);
+    }
 
     struct tm timeinfo;
     getLocalTime(&timeinfo, 1000);
@@ -540,6 +567,18 @@ static bool getSCD40MeasurementResult(SensirionI2CScd4x& scd4x, uint16_t& co2, f
         return false;
     } else if (co2 == 0) {
         log_w("Invalid sample detected, skipping.");
+        return false;
+    } else if (temperature < -40.0f || temperature > 125.0f) {
+        log_w("Invalid temperature reading: %f °C, skipping.", temperature);
+        return false;
+    } else if (humidity < 0.0f || humidity > 100.0f) {
+        log_w("Invalid humidity reading: %f %RH, skipping.", humidity);
+        return false;
+    } else if (co2 < 400 || co2 > 40000) {
+        log_w("Invalid CO2 reading: %d ppm, skipping.", co2);
+        return false;
+    } else if (isnan(temperature) || isnan(humidity)) {
+        log_w("NaN values detected - temperature: %f, humidity: %f, skipping.", temperature, humidity);
         return false;
     } else {
         log_i("SCD40 Measurement Result:");

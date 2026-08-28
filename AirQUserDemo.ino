@@ -273,19 +273,24 @@ void setup() {
     log_i("SCD40 sensor init");
     char errorMessage[256];
     scd4x.begin(Wire);
+    
     /** stop potentially previously started measurement */
     uint16_t error = scd4x.stopPeriodicMeasurement();
     if (error) {
         errorToString(error, errorMessage, 256);
         log_w("Error trying to execute stopPeriodicMeasurement(): %s", errorMessage);
     }
+    
+    // Wait a bit for sensor to settle
+    delay(1000);
+    
     /** Start Measurement */
     error = scd4x.startPeriodicMeasurement();
     if (error) {
         errorToString(error, errorMessage, 256);
         log_w("Error trying to execute startPeriodicMeasurement(): %s", errorMessage);
     }
-    log_i("Waiting for first measurement... (5 sec)");
+    log_i("SCD40 measurement started, first reading will be available in ~5 seconds");
 
     /** Init SEN55 */
     log_i("SEN55 sensor init");
@@ -462,28 +467,51 @@ void mainApp(ButtonEvent_t *buttonEvent) {
     if (refresh) {
         refresh = false;
         log_d("refresh");
-        sensor.getSCD40MeasurementResult();
-        sensor.getSEN55MeasurementResult();
+
+        // Use cached reading system for consistency with web API
+        uint16_t displayCo2;
+        float displayTemp, displayHumidity;
+        bool scd40Valid = sensor.getSCD40CachedResult(displayCo2, displayTemp, displayHumidity, 10000);
+
+        // Use cached SEN55 readings for consistency
+        float displayPm1p0, displayPm2p5, displayPm4p0, displayPm10p0;
+        float displaySen55Humidity, displaySen55Temp, displayVoc, displayNox;
+        bool sen55Valid = sensor.getSEN55CachedResult(displayPm1p0, displayPm2p5, displayPm4p0, displayPm10p0,
+                                                       displaySen55Humidity, displaySen55Temp, displayVoc, displayNox, 10000);
+
         sensor.getBatteryVoltageRaw();
         sensor.getTimeString();
         sensor.getDateString();
 
+        if (!scd40Valid) {
+            // No valid data available - use zeros
+            displayCo2 = 0;
+            displayTemp = 0.0f;
+            displayHumidity = 0.0f;
+        }
+
+        if (!sen55Valid) {
+            // No valid SEN55 data available - use zeros
+            displayPm1p0 = displayPm2p5 = displayPm4p0 = displayPm10p0 = 0.0f;
+            displaySen55Humidity = displaySen55Temp = displayVoc = displayNox = 0.0f;
+        }
+
         statusView.updateSCD40(
-            sensor.scd40.co2,
-            sensor.scd40.temperature,
-            sensor.scd40.humidity
+            displayCo2,
+            displayTemp,
+            displayHumidity
         );
         statusView.updatePower(sensor.battery.raw);
         statusView.updateCountdown(db.rtc.sleepInterval);
         statusView.updateSEN55(
-            sensor.sen55.massConcentrationPm1p0,
-            sensor.sen55.massConcentrationPm2p5,
-            sensor.sen55.massConcentrationPm4p0,
-            sensor.sen55.massConcentrationPm10p0,
-            sensor.sen55.ambientHumidity,
-            sensor.sen55.ambientTemperature,
-            sensor.sen55.vocIndex,
-            sensor.sen55.noxIndex
+            displayPm1p0,
+            displayPm2p5,
+            displayPm4p0,
+            displayPm10p0,
+            displaySen55Humidity,
+            displaySen55Temp,
+            displayVoc,
+            displayNox
         );
         statusView.updateTime(sensor.time.time, sensor.time.date);
 

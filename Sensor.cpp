@@ -2,6 +2,7 @@
 
 #include "config.h"
 #include <esp_adc_cal.h>
+#include <cmath>
 
 bool Sensor::getSCD40MeasurementResult() {
     // Read Measurement  SCD40
@@ -16,6 +17,7 @@ bool Sensor::getSCD40MeasurementResult() {
         return false;
     }
     if (!isDataReady) {
+        log_d("SCD40 data not ready, using last good reading if available");
         return false;
     }
 
@@ -28,15 +30,49 @@ bool Sensor::getSCD40MeasurementResult() {
         log_w("Invalid sample detected, skipping.");
         return false;
     } else {
-        log_d("SCD40 Measurement Result:");
+        // Store raw reading with timestamp - calibration will be applied later
+        scd40LastGood.co2 = scd40.co2;
+        scd40LastGood.temperature = scd40.temperature;
+        scd40LastGood.humidity = scd40.humidity;
+        scd40LastGood.hasValidData = true;
+        scd40LastGood.timestamp = millis();
+        
+        log_d("SCD40 Raw Measurement Result:");
         log_d("  Co2: %d ppm", scd40.co2);
-        log_d("  Temperature: %f °C", scd40.temperature);
-        log_d("  Humidity: %f %RH", scd40.humidity);
+        log_d("  Temperature: %f °C (raw)", scd40.temperature);
+        log_d("  Humidity: %f %RH (raw)", scd40.humidity);
         return true;
     }
     return false;
 }
 
+bool Sensor::getSCD40CachedResult(uint16_t& co2, float& temperature, float& humidity, unsigned long maxAgeMs) {
+    // Try to get fresh reading first
+    if (getSCD40MeasurementResult()) {
+        co2 = scd40.co2;
+        temperature = scd40.temperature;
+        humidity = scd40.humidity;
+        log_d("SCD40: Using fresh reading");
+        return true;
+    }
+    
+    // If no fresh reading, use cached reading if it's recent enough
+    if (scd40LastGood.hasValidData) {
+        unsigned long age = millis() - scd40LastGood.timestamp;
+        if (age <= maxAgeMs) {
+            co2 = scd40LastGood.co2;
+            temperature = scd40LastGood.temperature;
+            humidity = scd40LastGood.humidity;
+            log_d("SCD40: Using cached reading (age: %lu ms)", age);
+            return true;
+        } else {
+            log_w("SCD40: Cached reading too old (%lu ms), max age %lu ms", age, maxAgeMs);
+        }
+    }
+    
+    log_w("SCD40: No valid reading available");
+    return false;
+}
 
 bool Sensor::getSEN55MeasurementResult() {
     // Read Measurement SEN55
@@ -83,11 +119,63 @@ bool Sensor::getSEN55MeasurementResult() {
         } else {
             log_d("  NOx Index: %f", sen55.noxIndex);
         }
+        
+        // Store last good reading with timestamp
+        sen55LastGood.massConcentrationPm1p0 = sen55.massConcentrationPm1p0;
+        sen55LastGood.massConcentrationPm2p5 = sen55.massConcentrationPm2p5;
+        sen55LastGood.massConcentrationPm4p0 = sen55.massConcentrationPm4p0;
+        sen55LastGood.massConcentrationPm10p0 = sen55.massConcentrationPm10p0;
+        sen55LastGood.ambientHumidity = sen55.ambientHumidity;
+        sen55LastGood.ambientTemperature = sen55.ambientTemperature;
+        sen55LastGood.vocIndex = sen55.vocIndex;
+        sen55LastGood.noxIndex = sen55.noxIndex;
+        sen55LastGood.hasValidData = true;
+        sen55LastGood.timestamp = millis();
+        
         return true;
     }
     return false;
 }
 
+bool Sensor::getSEN55CachedResult(float& pm1p0, float& pm2p5, float& pm4p0, float& pm10p0, 
+                                  float& humidity, float& temperature, float& voc, float& nox, 
+                                  unsigned long maxAgeMs) {
+    // Try to get fresh reading first
+    if (getSEN55MeasurementResult()) {
+        pm1p0 = sen55.massConcentrationPm1p0;
+        pm2p5 = sen55.massConcentrationPm2p5;
+        pm4p0 = sen55.massConcentrationPm4p0;
+        pm10p0 = sen55.massConcentrationPm10p0;
+        humidity = sen55.ambientHumidity;
+        temperature = sen55.ambientTemperature;
+        voc = sen55.vocIndex;
+        nox = sen55.noxIndex;
+        log_d("SEN55: Using fresh reading");
+        return true;
+    }
+    
+    // If no fresh reading, use cached reading if it's recent enough
+    if (sen55LastGood.hasValidData) {
+        unsigned long age = millis() - sen55LastGood.timestamp;
+        if (age <= maxAgeMs) {
+            pm1p0 = sen55LastGood.massConcentrationPm1p0;
+            pm2p5 = sen55LastGood.massConcentrationPm2p5;
+            pm4p0 = sen55LastGood.massConcentrationPm4p0;
+            pm10p0 = sen55LastGood.massConcentrationPm10p0;
+            humidity = sen55LastGood.ambientHumidity;
+            temperature = sen55LastGood.ambientTemperature;
+            voc = sen55LastGood.vocIndex;
+            nox = sen55LastGood.noxIndex;
+            log_d("SEN55: Using cached reading (age: %lu ms)", age);
+            return true;
+        } else {
+            log_w("SEN55: Cached reading too old (%lu ms), max age %lu ms", age, maxAgeMs);
+        }
+    }
+    
+    log_w("SEN55: No valid reading available");
+    return false;
+}
 
 void Sensor::getBatteryVoltageRaw() {
     esp_adc_cal_characteristics_t adc_chars;

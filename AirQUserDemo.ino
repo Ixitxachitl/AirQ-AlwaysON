@@ -149,6 +149,12 @@ bool initialDrawComplete = false;
 bool shouldDisplayIPImmediate = false;
 String pendingIPAddress = "";
 
+// WiFi link supervision. The device no longer reboots every sleep interval,
+// so nothing else gets the link back once it drops.
+bool wifiLinkUp = false;
+uint32_t wifiReconnectAttempts = 0;
+int64_t wifiNextReconnectMs = 0;
+
 AirQ_GFX lcd;
 M5Canvas mainCanvas(&lcd);
 StatusView statusView(&lcd, &mainCanvas);
@@ -401,6 +407,7 @@ void loop() {
         default: break;
     }
     networkStatusUpdateServiceTask();
+    wifiReconnectServiceTask();
     // ezdataServiceTask(); // Disabled for local-only operation
     countdownServiceTask();
     // shutdownServiceTask(&buttonEvent); // Disabled for always-on operation
@@ -1017,6 +1024,11 @@ void wifiAPSTASetup() {
 
     log_i("WiFi: Set mode to WIFI_AP_STA");
     WiFi.mode(WIFI_AP_STA);
+    // Let the driver retry on its own; wifiReconnectServiceTask() covers the
+    // cases it gives up on. persistent(false) keeps every begin() from
+    // rewriting the credentials into flash.
+    WiFi.setAutoReconnect(true);
+    WiFi.persistent(false);
     WiFi.onEvent(onWiFiGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
     WiFi.onEvent(onWiFiDisconnected, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 
@@ -1075,6 +1087,10 @@ void timeavailable(struct timeval *t) {
 }
 
 void onWiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info) {
+    wifiLinkUp = true;
+    wifiReconnectAttempts = 0;
+    wifiNextReconnectMs = 0;
+
     log_i("WiFi connected");
     log_i("IP address: %s", IPAddress(info.got_ip.ip_info.ip.addr).toString().c_str());
 
@@ -1114,7 +1130,71 @@ void onWiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info) {
 }
 
 
+void wifiReconnectServiceTask() {
+    // Nothing to reconnect to, or the AP setup screen owns the radio. Note
+    // that db.isConfigState is deliberately not consulted: it is set when
+    // credentials arrive over the web API and only ever cleared by the AP
+    // setup screen, so honouring it would disable this for good the first
+    // time WiFi is configured from the station-mode page. Retrying with the
+    // credentials that were just stored is the right behaviour anyway.
+    if (db.wifi.ssid.length() == 0 || runMode == E_RUN_MODE_APSETTING) {
+        return;
+    }
+
+    int64_t currentMillisecond = esp_timer_get_time() / 1000;
+
+    if (WiFi.status() == WL_CONNECTED) {
+        wifiLinkUp = true;
+        wifiReconnectAttempts = 0;
+        wifiNextReconnectMs = 0;
+        return;
+    }
+
+    if (wifiLinkUp || wifiNextReconnectMs == 0) {
+        // Link just went down, or we have never been up: arm the first retry.
+        wifiLinkUp = false;
+        wifiNextReconnectMs = currentMillisecond + (int64_t)WIFI_RECONNECT_INTERVAL * 1000;
+        return;
+    }
+
+    if (currentMillisecond < wifiNextReconnectMs) {
+        return;
+    }
+
+    wifiReconnectAttempts++;
+    log_w("WiFi reconnect attempt %u", wifiReconnectAttempts);
+    // Frame only - the panel gets it on the next refresh. Writing to the
+    // e-paper once per attempt would cost display life for no benefit.
+    statusView.updateNetworkStatus("WiFi", "Retrying");
+
+    if (wifiReconnectAttempts % WIFI_RECONNECT_RADIO_CYCLE_ATTEMPTS == 0) {
+        // Re-associating does not always recover from a router reboot or a
+        // wedged driver, so cycle the radio every few failures.
+        log_w("WiFi: cycling radio");
+        WiFi.disconnect(true);
+        delay(200);
+        WiFi.mode(WIFI_AP_STA);
+    } else {
+        WiFi.disconnect();
+        delay(200);
+    }
+    WiFi.begin(db.wifi.ssid.c_str(), db.wifi.password.c_str());
+
+    // Back off so an AP that is gone for good does not turn into a retry
+    // storm, and so the radio is not hammered while the router boots.
+    uint32_t shift = (wifiReconnectAttempts > 5) ? 5 : (wifiReconnectAttempts - 1);
+    uint32_t backoff = WIFI_RECONNECT_INTERVAL << shift;
+    if (backoff > WIFI_RECONNECT_MAX_INTERVAL) {
+        backoff = WIFI_RECONNECT_MAX_INTERVAL;
+    }
+    wifiNextReconnectMs = currentMillisecond + (int64_t)backoff * 1000;
+    log_i("WiFi: next reconnect attempt in %us", backoff);
+}
+
+
 void onWiFiDisconnected(WiFiEvent_t event, WiFiEventInfo_t info) {
+    wifiLinkUp = false;
+
     log_w("WiFi lost connection. Reason: %d", info.wifi_sta_disconnected.reason);
 
     db.pskStatus = true;

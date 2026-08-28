@@ -58,3 +58,24 @@
  * WiFi连接超时时间，单位是秒
  */
 #define WIFI_CONNECT_TIMEOUT 10
+
+/* Delay before the first reconnect attempt after the WiFi link drops, unit
+ * is seconds. Each further failure doubles the wait, up to
+ * WIFI_RECONNECT_MAX_INTERVAL.
+ *
+ * WiFi断开后首次重连的等待时间，单位是秒
+ */
+#define WIFI_RECONNECT_INTERVAL 15
+
+/* Upper bound for the reconnect backoff, unit is seconds
+ *
+ * 重连退避时间的上限，单位是秒
+ */
+#define WIFI_RECONNECT_MAX_INTERVAL 300
+
+/* Consecutive failed reconnects after which the radio is cycled rather than
+ * just re-associated
+ *
+ * 连续重连失败多少次后重启射频
+ */
+#define WIFI_RECONNECT_RADIO_CYCLE_ATTEMPTS 5

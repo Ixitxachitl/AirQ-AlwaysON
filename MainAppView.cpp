@@ -824,6 +824,15 @@ void StatusView::updateNickname(String &nickname) {
 }
 
 
+void StatusView::update() {
+    // Push the composed frame without the black/white flush load() does:
+    // a partial update, which is what the panel should be doing most of
+    // the time.
+    _updateImpl(_canvas, 0, 0);
+    _lcd->waitDisplay();
+}
+
+
 void StatusView::load() {
     _lcd->clear();
     _lcd->waitDisplay();

@@ -11,6 +11,7 @@ public:
 
     void begin();
     void load();
+    void update();
     void updateTime(const char *time, const char *date);
     void updateSCD40(uint16_t co2, float temperature, float humidity);
     void updatePower(uint32_t voltage);

@@ -79,3 +79,20 @@
  * 连续重连失败多少次后重启射频
  */
 #define WIFI_RECONNECT_RADIO_CYCLE_ATTEMPTS 5
+
+/* Number of partial display refreshes between full e-paper refreshes.
+ * Partial updates leave residue behind; the full refresh flashes the panel
+ * black and white to clear it.
+ *
+ * 两次整屏刷新之间的局部刷新次数
+ */
+#define AIRQ_EPD_FULL_REFRESH_CYCLES 20
+
+/* Granularity of the on-screen countdown, unit is seconds. Every step is
+ * another partial panel update, and the panel is only good for so many, so
+ * 0 - redraw the countdown with the rest of the frame - is the gentlest
+ * setting.
+ *
+ * 屏幕倒计时的更新粒度，单位是秒，0表示只随整屏刷新
+ */
+#define AIRQ_COUNTDOWN_DISPLAY_STEP 0

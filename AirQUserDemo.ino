@@ -552,7 +552,20 @@ void mainApp(ButtonEvent_t *buttonEvent) {
         );
         statusView.updateTime(sensor.time.time, sensor.time.date);
 
-        statusView.load();
+        // Partial updates are cheap but leave residue behind, so every
+        // AIRQ_EPD_FULL_REFRESH_CYCLES frames the panel gets a proper full
+        // refresh - the flashing kind, in epd_quality, which is what
+        // actually clears ghosting.
+        static uint32_t framesSinceFullRefresh = AIRQ_EPD_FULL_REFRESH_CYCLES;
+        if (framesSinceFullRefresh >= AIRQ_EPD_FULL_REFRESH_CYCLES) {
+            framesSinceFullRefresh = 0;
+            lcd.setEpdMode(epd_mode_t::epd_quality);
+            statusView.load();
+            lcd.setEpdMode(epd_mode_t::epd_fastest);
+        } else {
+            framesSinceFullRefresh++;
+            statusView.update();
+        }
 
         // Mark initial draw as complete after first display update
         if (!initialDrawComplete) {
@@ -566,7 +579,15 @@ void mainApp(ButtonEvent_t *buttonEvent) {
     // Continuous refresh cycle for always-on operation
     if (currentMillisecond - lastCountDownUpdate > 1000) {
         lastCountDown--;
-        statusView.displayCountdown(lastCountDown);
+        // The countdown used to drive the panel once a second, which on its
+        // own is ~86k partial updates a day. Keep the value current in the
+        // frame and only touch the panel at the configured granularity.
+        uint32_t countdownStep = AIRQ_COUNTDOWN_DISPLAY_STEP;
+        if (countdownStep > 0 && lastCountDown > 0 && (lastCountDown % countdownStep) == 0) {
+            statusView.displayCountdown(lastCountDown);
+        } else {
+            statusView.updateCountdown(lastCountDown);
+        }
         if (lastCountDown == 0) {
             lastCountDown = db.rtc.sleepInterval; // Use configurable refresh interval
             refresh = true;
@@ -1207,7 +1228,6 @@ void onWiFiDisconnected(WiFiEvent_t event, WiFiEventInfo_t info) {
     memcpy(&wifiStatusEvent.info, &info, sizeof(WiFiEventInfo_t));
 
     if (db.wifi.ssid.length() == 0) {
-        statusView.displayNetworkStatus("WiFi", "No Config");
         memcpy(networkStatusMsgEvent.title, "WiFi", strlen("WiFi"));
         memcpy(networkStatusMsgEvent.content, "No Config", strlen("No Config"));
         if (xQueueSendToBack(networkStatusMsgEventQueue, &networkStatusMsgEvent, (TickType_t)10) != pdPASS) {
@@ -1215,14 +1235,12 @@ void onWiFiDisconnected(WiFiEvent_t event, WiFiEventInfo_t info) {
         }
     } else {
         if (info.wifi_sta_disconnected.reason == 201) {
-            statusView.displayNetworkStatus("WiFi", "Not Found");
             memcpy(networkStatusMsgEvent.title, "WiFi", strlen("WiFi"));
             memcpy(networkStatusMsgEvent.content, "Not Found", strlen("Not Found"));
             if (xQueueSendToBack(networkStatusMsgEventQueue, &networkStatusMsgEvent, (TickType_t)10) != pdPASS) {
                 log_w("networkStatusMsgEventQueue send Failed");
             }
         } else if (info.wifi_sta_disconnected.reason == 15) {
-            statusView.displayNetworkStatus("WiFi", "Bad Pass");
             memcpy(networkStatusMsgEvent.title, "WiFi", strlen("WiFi"));
             memcpy(networkStatusMsgEvent.content, "Bad Pass", strlen("Bad Pass"));
             if (xQueueSendToBack(networkStatusMsgEventQueue, &networkStatusMsgEvent, (TickType_t)10) != pdPASS) {
@@ -1230,7 +1248,6 @@ void onWiFiDisconnected(WiFiEvent_t event, WiFiEventInfo_t info) {
             }
             db.pskStatus = false;
         } else {
-            statusView.displayNetworkStatus("WiFi", "Offline");
             memcpy(networkStatusMsgEvent.title, "WiFi", strlen("WiFi"));
             memcpy(networkStatusMsgEvent.content, "Offline", strlen("Offline"));
             if (xQueueSendToBack(networkStatusMsgEventQueue, &networkStatusMsgEvent, (TickType_t)10) != pdPASS) {

@@ -264,8 +264,12 @@ static void getStatus() {
         cJSON_AddNumberToObject(sen55Object, "pm2.5", massConcentrationPm2p5);
         cJSON_AddNumberToObject(sen55Object, "pm4.0", massConcentrationPm4p0);
         cJSON_AddNumberToObject(sen55Object, "pm10.0", massConcentrationPm10p0);
-        cJSON_AddNumberToObject(sen55Object, "humidity", ambientHumidity);
-        cJSON_AddNumberToObject(sen55Object, "temperature", ambientTemperature);
+        // Apply SEN55 humidity calibration offset
+        float calibratedSen55Humidity = ambientHumidity + db.calibration.sen55HumidityOffset;
+        cJSON_AddNumberToObject(sen55Object, "humidity", calibratedSen55Humidity);
+        // Apply SEN55 temperature calibration offset in software
+        float calibratedSen55Temperature = ambientTemperature + db.calibration.sen55TempOffset;
+        cJSON_AddNumberToObject(sen55Object, "temperature", calibratedSen55Temperature);
         cJSON_AddNumberToObject(sen55Object, "voc", vocIndex);
         cJSON_AddNumberToObject(sen55Object, "nox", noxIndex);
     } else {
@@ -289,9 +293,13 @@ static void getStatus() {
 
     cJSON_AddItemToObject(rspObject, "scd40", scd40Object);
     if (scd40Valid) {
+        // Apply calibration offsets
+        float calibratedTemp = temperature + db.calibration.scd40TempOffset;
+        float calibratedHumidity = humidity + db.calibration.scd40HumidityOffset;
+
         cJSON_AddNumberToObject(scd40Object, "co2", co2);
-        cJSON_AddNumberToObject(scd40Object, "humidity", humidity);
-        cJSON_AddNumberToObject(scd40Object, "temperature", temperature);
+        cJSON_AddNumberToObject(scd40Object, "humidity", calibratedHumidity);
+        cJSON_AddNumberToObject(scd40Object, "temperature", calibratedTemp);
     } else {
         // No valid data available, return 0
         cJSON_AddNumberToObject(scd40Object, "co2", 0);
@@ -421,6 +429,7 @@ static void postConfig() {
     cJSON *ntpObject = NULL;
     cJSON *ezdataObject = NULL;
     cJSON *buzzerObject = NULL;
+    cJSON *unitsObject = NULL;
     cJSON *nicknameObject = NULL;
     bool flag = false;
 
@@ -494,6 +503,28 @@ static void postConfig() {
             db.buzzer.onoff = false;
             ledcDetachPin(BUZZER_PIN);
         }
+    }
+
+    unitsObject = cJSON_GetObjectItem(configObject, "units");
+    if (unitsObject) {
+        if (cJSON_IsTrue(cJSON_GetObjectItem(unitsObject, "use_fahrenheit"))) {
+            db.units.useFahrenheit = true;
+        } else {
+            db.units.useFahrenheit = false;
+        }
+    }
+
+    cJSON *calibrationObject = cJSON_GetObjectItem(configObject, "calibration");
+    if (calibrationObject) {
+        cJSON *scd40TempObj = cJSON_GetObjectItem(calibrationObject, "scd40_temp_offset");
+        cJSON *sen55TempObj = cJSON_GetObjectItem(calibrationObject, "sen55_temp_offset");
+        cJSON *scd40HumidityObj = cJSON_GetObjectItem(calibrationObject, "scd40_humidity_offset");
+        cJSON *sen55HumidityObj = cJSON_GetObjectItem(calibrationObject, "sen55_humidity_offset");
+        
+        if (scd40TempObj) db.calibration.scd40TempOffset = (float)cJSON_GetNumberValue(scd40TempObj);
+        if (sen55TempObj) db.calibration.sen55TempOffset = (float)cJSON_GetNumberValue(sen55TempObj);
+        if (scd40HumidityObj) db.calibration.scd40HumidityOffset = (float)cJSON_GetNumberValue(scd40HumidityObj);
+        if (sen55HumidityObj) db.calibration.sen55HumidityOffset = (float)cJSON_GetNumberValue(sen55HumidityObj);
     }
 
     nicknameObject = cJSON_GetObjectItem(configObject, "nickname");

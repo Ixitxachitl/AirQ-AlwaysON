@@ -19,6 +19,14 @@
         "buzzer": {
             "mute": true
         },
-        "nickname": "AirQAirQ"
+        "units": {
+            "use_fahrenheit": false
+        },
+        "calibration": {
+            "scd40_temp_offset": -3.0,
+            "sen55_temp_offset": -3.0,
+            "scd40_humidity_offset": 0.0
+        },
+        "nickname": "AirQ-AlwaysOn"
     }
 }

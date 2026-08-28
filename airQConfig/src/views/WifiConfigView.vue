@@ -47,6 +47,11 @@ const states = [
   { 'name': 'OFF', value: false }
 ]
 
+const tempUnits = [
+  { 'name': '°C', value: false },
+  { 'name': '°F', value: true }
+]
+
 const data = ref({
   "config": {
     "rtc": {
@@ -59,6 +64,15 @@ const data = ref({
     },
     "buzzer": {
       "mute": true
+    },
+    "units": {
+      "use_fahrenheit": false
+    },
+    "calibration": {
+      "scd40_temp_offset": 0.0,
+      "sen55_temp_offset": 0.0,
+      "scd40_humidity_offset": 0.0,
+      "sen55_humidity_offset": 0.0
     }
   }
 })
@@ -417,6 +431,49 @@ const handleToggleDropdown = () => {
         </div>
       </div>
 
+      <div class="rounded-lg mx-auto sm:max-w-sm bg-slate-100 my-4">
+        <div class="bg-slate-300 rounded-t-lg p-3 sm:px-6 text-xl sm:font-semibold text-gray-600">
+          Temperature Units
+        </div>
+        <div class="p-4 text-gray-600">
+          <div class="my-2">
+            <label for="tempunit" class="inline-block w-48 mr-2">Display Unit</label>
+            <select id="tempunit" class="select border bg-white rounded p-1 h-8 w-full" v-model="data.config.units.use_fahrenheit">
+              <option v-for="unit in tempUnits" :value="unit.value">
+                {{ unit.name }}
+              </option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="rounded-lg mx-auto sm:max-w-sm bg-slate-100 my-4">
+        <div class="bg-slate-300 rounded-t-lg p-3 sm:px-6 text-xl sm:font-semibold text-gray-600">
+          Sensor Calibration
+        </div>
+        <div class="p-4 text-gray-600">
+          <div class="my-2">
+            <label for="scd40temp" class="inline-block w-48 mr-2">SCD40 Temp Offset (°C)</label>
+            <input type="number" step="0.1" id="scd40temp" class="border rounded p-1 w-full" 
+                   v-model.number="data.config.calibration.scd40_temp_offset">
+          </div>
+          <div class="my-2">
+            <label for="sen55temp" class="inline-block w-48 mr-2">SEN55 Temp Offset (°C)</label>
+            <input type="number" step="0.1" id="sen55temp" class="border rounded p-1 w-full" 
+                   v-model.number="data.config.calibration.sen55_temp_offset">
+          </div>
+          <div class="my-2">
+            <label for="scd40humidity" class="inline-block w-48 mr-2">SCD40 Humidity Offset (%)</label>
+            <input type="number" step="0.1" id="scd40humidity" class="border rounded p-1 w-full" 
+                   v-model.number="data.config.calibration.scd40_humidity_offset">
+          </div>
+          <div class="my-2">
+            <label for="sen55humidity" class="inline-block w-48 mr-2">SEN55 Humidity Offset (%)</label>
+            <input type="number" step="0.1" id="sen55humidity" class="border rounded p-1 w-full" 
+                   v-model.number="data.config.calibration.sen55_humidity_offset">
+          </div>
+        </div>
+      </div>
 
       <div class="w-full mx-auto sm:max-w-sm mb-4">
         <button class="w-full btn rounded-full text-sm font-semibold leading-6 shadow-sm" :disabled="isConnect"

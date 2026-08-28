@@ -13,6 +13,8 @@ void DataBase::saveToFile() {
     cJSON *ntpObject = NULL;
     cJSON *ezdataObject = NULL;
     cJSON *buzzerObject = NULL;
+    cJSON *unitsObject = NULL;
+    cJSON *calibrationObject = NULL;
     File configfile;
     char *str = NULL;
 
@@ -67,6 +69,23 @@ void DataBase::saveToFile() {
     cJSON_AddItemToObject(configObject, "buzzer", buzzerObject);
     cJSON_AddBoolToObject(buzzerObject, "mute", buzzer.onoff);
 
+    unitsObject = cJSON_CreateObject();
+    if (unitsObject == NULL) {
+        goto OUT;
+    }
+    cJSON_AddItemToObject(configObject, "units", unitsObject);
+    cJSON_AddBoolToObject(unitsObject, "use_fahrenheit", units.useFahrenheit);
+
+    calibrationObject = cJSON_CreateObject();
+    if (calibrationObject == NULL) {
+        goto OUT;
+    }
+    cJSON_AddItemToObject(configObject, "calibration", calibrationObject);
+    cJSON_AddNumberToObject(calibrationObject, "scd40_temp_offset", calibration.scd40TempOffset);
+    cJSON_AddNumberToObject(calibrationObject, "sen55_temp_offset", calibration.sen55TempOffset);
+    cJSON_AddNumberToObject(calibrationObject, "scd40_humidity_offset", calibration.scd40HumidityOffset);
+    cJSON_AddNumberToObject(calibrationObject, "sen55_humidity_offset", calibration.sen55HumidityOffset);
+
     cJSON_AddStringToObject(configObject, "nickname", nickname.c_str());
 
     cJSON_AddBoolToObject(rootObject, "test", isFactoryTestMode);
@@ -104,6 +123,9 @@ void DataBase::dump() {
 
     log_d("  buzzer:");
     log_d("    onoff: %d", buzzer.onoff);
+
+    log_d("  units:");
+    log_d("    use_fahrenheit: %d", units.useFahrenheit);
 
     log_d("  nickname: %s", nickname.c_str());
     log_d("  isFactoryTestMode: %d", isFactoryTestMode);
@@ -164,6 +186,32 @@ void DataBase::loadFromFile(void) {
         buzzer.onoff = true;
     } else {
         buzzer.onoff = false;
+    }
+
+    cJSON *unitsObject = cJSON_GetObjectItem(configObject, "units");
+    if (unitsObject && cJSON_IsTrue(cJSON_GetObjectItem(unitsObject, "use_fahrenheit"))) {
+        units.useFahrenheit = true;
+    } else {
+        units.useFahrenheit = false; // Default to Celsius
+    }
+
+    cJSON *calibrationObject = cJSON_GetObjectItem(configObject, "calibration");
+    if (calibrationObject) {
+        cJSON *scd40TempObj = cJSON_GetObjectItem(calibrationObject, "scd40_temp_offset");
+        cJSON *sen55TempObj = cJSON_GetObjectItem(calibrationObject, "sen55_temp_offset");
+        cJSON *scd40HumidityObj = cJSON_GetObjectItem(calibrationObject, "scd40_humidity_offset");
+        cJSON *sen55HumidityObj = cJSON_GetObjectItem(calibrationObject, "sen55_humidity_offset");
+        
+        calibration.scd40TempOffset = scd40TempObj ? (float)cJSON_GetNumberValue(scd40TempObj) : 0.0f;
+        calibration.sen55TempOffset = sen55TempObj ? (float)cJSON_GetNumberValue(sen55TempObj) : 0.0f;
+        calibration.scd40HumidityOffset = scd40HumidityObj ? (float)cJSON_GetNumberValue(scd40HumidityObj) : 0.0f;
+        calibration.sen55HumidityOffset = sen55HumidityObj ? (float)cJSON_GetNumberValue(sen55HumidityObj) : 0.0f;
+    } else {
+        // Default values if calibration section is missing
+        calibration.scd40TempOffset = 0.0f;
+        calibration.sen55TempOffset = 0.0f;
+        calibration.scd40HumidityOffset = 0.0f;
+        calibration.sen55HumidityOffset = 0.0f;
     }
 
     cJSON *nicknameObject = cJSON_GetObjectItem(configObject, "nickname");

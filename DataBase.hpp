@@ -34,6 +34,15 @@ public:
     struct {
         bool onoff;
     } buzzer;
+    struct {
+        bool useFahrenheit; // true for °F, false for °C
+    } units;
+    struct {
+        float scd40TempOffset;     // Temperature offset for SCD40 sensor (°C)
+        float sen55TempOffset;     // Temperature offset for SEN55 sensor (°C)
+        float scd40HumidityOffset; // Humidity offset for SCD40 sensor (%RH)
+        float sen55HumidityOffset; // Humidity offset for SEN55 sensor (%RH)
+    } calibration;
 
     String nickname;
 

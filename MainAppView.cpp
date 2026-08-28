@@ -1,4 +1,5 @@
 #include "MainAppView.hpp"
+#include "DataBase.hpp"
 
 
 
@@ -566,7 +567,12 @@ void StatusView::updateSCD40(uint16_t co2, float temperature, float humidity)
     _updateImpl(_co2Canvas, _co2CanvasX, _co2CanvasY);
 
     memset(str, 0, sizeof(str));
-    sprintf(str, "%.2f", temperature);
+    // Convert temperature based on user preference
+    float displayTemp = temperature;
+    if (db.units.useFahrenheit) {
+        displayTemp = temperature * 9.0f / 5.0f + 32.0f; // Convert C to F
+    }
+    sprintf(str, "%.2f", displayTemp);
     _tempCanvas->drawRightString(str, _humiCanvas->width(), 0, _scd40OptionFont);
     _updateImpl(_tempCanvas, _tempCanvasX, _tempCanvasY);
 
@@ -703,7 +709,12 @@ void StatusView::updateSEN55(
     _pm10p0Canvas->pushSprite(_pm10p0CanvasX, _pm10p0CanvasY);
 
     memset(str, 0, sizeof(str));
-    sprintf(str, "%.2f", ambientTemperature);
+    // Convert temperature based on user preference
+    float displayTemp = ambientTemperature;
+    if (db.units.useFahrenheit) {
+        displayTemp = ambientTemperature * 9.0f / 5.0f + 32.0f; // Convert C to F
+    }
+    sprintf(str, "%.2f", displayTemp);
     _sen55TempCanvas->drawRightString(str, _sen55TempCanvas->width(), 0, _sen55OptionFont);
     _sen55TempCanvas->pushSprite(_sen55TempCanvasX, _sen55TempCanvasY);
 

@@ -301,7 +301,7 @@ void setup() {
             errorToString(error, errorMessage, 256);
             log_w("Error trying to execute deviceReset(): %s", errorMessage);
         }
-        float tempOffset = 0.0;
+        float tempOffset = db.calibration.sen55TempOffset;  // Use calibrated offset from database
         error = sen5x.setTemperatureOffsetSimple(tempOffset);
         if (error) {
             errorToString(error, errorMessage, 256);
@@ -496,10 +496,22 @@ void mainApp(ButtonEvent_t *buttonEvent) {
             displaySen55Humidity = displaySen55Temp = displayVoc = displayNox = 0.0f;
         }
 
+        // Apply calibration offsets for display (same as web API)
+        float calibratedScd40Temp = displayTemp + db.calibration.scd40TempOffset;
+        float calibratedScd40Humidity = displayHumidity + db.calibration.scd40HumidityOffset;
+        float calibratedSen55Temp = displaySen55Temp + db.calibration.sen55TempOffset;
+        float calibratedSen55Humidity = displaySen55Humidity + db.calibration.sen55HumidityOffset;
+
+        // Debug logging for calibration
+        log_i("SCD40 raw: %.2f°C, offset: %.2f, calibrated: %.2f°C",
+              displayTemp, db.calibration.scd40TempOffset, calibratedScd40Temp);
+        log_i("SEN55 raw: %.2f°C, offset: %.2f, calibrated: %.2f°C",
+              displaySen55Temp, db.calibration.sen55TempOffset, calibratedSen55Temp);
+
         statusView.updateSCD40(
             displayCo2,
-            displayTemp,
-            displayHumidity
+            calibratedScd40Temp,
+            calibratedScd40Humidity
         );
         statusView.updatePower(sensor.battery.raw);
         statusView.updateCountdown(db.rtc.sleepInterval);
@@ -508,8 +520,8 @@ void mainApp(ButtonEvent_t *buttonEvent) {
             displayPm2p5,
             displayPm4p0,
             displayPm10p0,
-            displaySen55Humidity,
-            displaySen55Temp,
+            calibratedSen55Humidity,
+            calibratedSen55Temp,
             displayVoc,
             displayNox
         );

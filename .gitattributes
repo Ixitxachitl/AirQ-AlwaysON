@@ -1,0 +1,7 @@
+# Upstream (m5stack/AirQUserDemo) commits the C/C++ sources with CRLF
+# endings and the web sources with LF. Turn off git's end-of-line conversion
+# so every blob stays byte-identical to whatever upstream has: with
+# core.autocrlf=true a Windows checkout rewrites the LF files, and a diff or
+# merge against upstream then comes back as a whole-file rewrite instead of
+# the handful of lines actually changed.
+* -text

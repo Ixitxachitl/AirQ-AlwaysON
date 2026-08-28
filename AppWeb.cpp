@@ -4,6 +4,7 @@
 #include <cJSON.h>
 #include <LittleFS.h>
 #include <WString.h>
+#include <esp_adc_cal.h>
 
 #include <SensirionI2CScd4x.h>
 #include <SensirionI2CSen5x.h>
@@ -42,6 +43,12 @@ void appWebServer(void) {
     // onServeStatic("/www");
 
     server.on("/api/v1/wifi_connect", HTTP_POST, postWiFiConnect);
+    server.on("/api/v1/wifi_connect", HTTP_OPTIONS, []() {
+        server.sendHeader("Access-Control-Allow-Origin", "*");
+        server.sendHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+        server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+        server.send(200, "text/plain", "");
+    });
     server.on("/api/v1/wifi_status", HTTP_GET, getWiFiStatus);
     server.on("/api/v1/wifi_list", HTTP_GET, getWiFiList);
     server.on("/api/v1/ezdata_config", HTTP_POST, postEzDataConfig);
@@ -80,6 +87,11 @@ static void webTask(void *) {
 
 
 static void postWiFiConnect() {
+    // Add CORS headers
+    server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+    server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+    
     cJSON *reqObject = NULL;
     cJSON *wifiObject = NULL;
     bool flag = false;
@@ -126,6 +138,11 @@ static void postWiFiConnect() {
 
 
 static void getWiFiStatus() {
+    // Add CORS headers
+    server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+    server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+    
     cJSON *rspObject = NULL;
     char *str = NULL;
 
@@ -155,6 +172,11 @@ static void getWiFiStatus() {
 
 
 static void getWiFiList() {
+    // Add CORS headers
+    server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+    server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+    
     cJSON *rspObject = NULL;
     cJSON *apListObject = NULL;
     int n = 0;
@@ -225,6 +247,7 @@ static void getStatus() {
     cJSON *rspObject = NULL;
     cJSON *sen55Object = NULL;
     cJSON *scd40Object = NULL;
+    cJSON *batteryObject = NULL;
     char *str = NULL;
 
     // Declare SCD40 variables early to avoid goto issues
@@ -309,9 +332,43 @@ static void getStatus() {
         cJSON_AddNumberToObject(scd40Object, "temperature", 0.0);
     }
 
+    // Add battery information
+    batteryObject = cJSON_CreateObject();
+    if (batteryObject != NULL) {
+        // Get battery voltage using same method as display (calibrated ADC)
+        esp_adc_cal_characteristics_t adc_chars;
+        esp_adc_cal_characterize(
+            ADC_UNIT_1,
+            ADC_ATTEN_DB_11,
+            ADC_WIDTH_BIT_12,
+            1100,
+            &adc_chars
+        );
+        uint32_t batteryRaw = analogRead(14); // Battery monitoring pin
+        uint32_t batteryCalibrated = esp_adc_cal_raw_to_voltage(batteryRaw, &adc_chars);
+        float batteryVoltage = (((float)batteryCalibrated / 1000) * 2); // Same calculation as display
+        
+        // Calculate battery percentage (assuming 3.0V - 4.2V range for Li-ion)
+        float batteryPercent = 0.0f;
+        if (batteryVoltage >= 4.2f) {
+            batteryPercent = 100.0f;
+        } else if (batteryVoltage <= 3.0f) {
+            batteryPercent = 0.0f;
+        } else {
+            batteryPercent = ((batteryVoltage - 3.0f) / (4.2f - 3.0f)) * 100.0f;
+        }
+        
+        cJSON_AddNumberToObject(batteryObject, "voltage", batteryVoltage);
+        cJSON_AddNumberToObject(batteryObject, "percentage", batteryPercent);
+        cJSON_AddNumberToObject(batteryObject, "raw", batteryRaw);
+        cJSON_AddItemToObject(rspObject, "battery", batteryObject);
+    }
+
     struct tm timeinfo;
     getLocalTime(&timeinfo, 1000);
-    cJSON_AddStringToObject(rspObject, "time", asctime((const struct tm *)&timeinfo));
+    char timeStr[64];
+    strftime(timeStr, sizeof(timeStr), "%a %b %d %H:%M:%S %Y", &timeinfo);
+    cJSON_AddStringToObject(rspObject, "time", timeStr);
     cJSON_AddNumberToObject(rspObject, "interval", db.rtc.sleepInterval);
 
     str = cJSON_Print(rspObject);
@@ -414,6 +471,11 @@ OUT1:
 
 
 static void getConfig() {
+    // Add CORS headers
+    server.sendHeader("Access-Control-Allow-Origin", "*");
+    server.sendHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
+    server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+    
     File file = FILESYSTEM.open("/db.json", "r");
     server.streamFile(file, "application/json");
     log_d("GET /api/v1/config response: '/db.json'");

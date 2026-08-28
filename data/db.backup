@@ -1,12 +1,12 @@
 {
     "config": {
-        "factory_state": true,
+        "factory_state": false,
         "wifi": {
             "ssid": "",
             "password": ""
         },
         "rtc": {
-            "sleep_interval": 60
+            "sleep_interval": 30
         },
         "ntp": {
             "server_0": "pool.ntp.org",

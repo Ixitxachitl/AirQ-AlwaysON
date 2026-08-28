@@ -5,31 +5,105 @@ import TipComponent from '../components/TipComponent.vue';
 import { deviceStore } from '../stores/store';
 
 const timezones = [
-  'GMT0',
-  'GMT-1',
-  'GMT-2',
-  'GMT-3',
-  'GMT-4',
-  'GMT-5',
-  'GMT-6',
-  'GMT-7',
-  'GMT-8',
-  'GMT-9',
-  'GMT-10',
-  'GMT-11',
-  'GMT-12',
-  'GMT+1',
-  'GMT+2',
-  'GMT+3',
-  'GMT+4',
-  'GMT+5',
-  'GMT+6',
-  'GMT+7',
-  'GMT+8',
-  'GMT+9',
-  'GMT+10',
-  'GMT+11',
-  'GMT+12',
+  // North America
+  'EST5EDT,M3.2.0,M11.1.0',           // US Eastern Time
+  'CST6CDT,M3.2.0,M11.1.0',           // US Central Time  
+  'MST7MDT,M3.2.0,M11.1.0',           // US Mountain Time
+  'PST8PDT,M3.2.0,M11.1.0',           // US Pacific Time
+  'AKST9AKDT,M3.2.0,M11.1.0',         // Alaska Time
+  'HST10',                             // Hawaii Time (no DST)
+  'AST4ADT,M3.2.0,M11.1.0',           // Atlantic Time
+  'NST3:30NDT,M3.2.0,M11.1.0',        // Newfoundland Time
+  
+  // Europe
+  'GMT0BST,M3.5.0/1,M10.5.0',         // UK - London
+  'CET-1CEST,M3.5.0,M10.5.0/3',       // Central Europe (Paris, Berlin, Rome)
+  'EET-2EEST,M3.5.0/3,M10.5.0/4',     // Eastern Europe (Helsinki, Athens)
+  'WET0WEST,M3.5.0/1,M10.5.0',        // Western Europe (Portugal)
+  'MSK-3',                             // Moscow Time (no DST)
+  
+  // Asia Pacific
+  'JST-9',                             // Japan Standard Time
+  'KST-9',                             // Korea Standard Time  
+  'CST-8',                             // China Standard Time
+  'HKT-8',                             // Hong Kong Time
+  'SGT-8',                             // Singapore Time
+  'IST-5:30',                          // India Standard Time
+  'AEST-10AEDT,M10.1.0,M4.1.0/3',     // Australia Eastern (Sydney)
+  'ACST-9:30ACDT,M10.1.0,M4.1.0/3',   // Australia Central (Adelaide)
+  'AWST-8',                            // Australia Western (Perth)
+  'NZST-12NZDT,M9.5.0,M4.1.0/3',      // New Zealand
+  
+  // Middle East & Africa
+  'EAT-3',                             // East Africa Time
+  'CAT-2',                             // Central Africa Time  
+  'WAT-1',                             // West Africa Time
+  'SAST-2',                            // South Africa Time
+  'GST-4',                             // Gulf Standard Time
+  
+  // South America
+  'BRT3BRST,M10.3.0/0,M2.3.0/0',      // Brazil Time
+  'ART3',                              // Argentina Time
+  'CLT4CLST,M9.1.0/4,M4.1.0/3',       // Chile Time
+  
+  // Fixed Offsets (no DST)
+  'UTC0',                              // UTC
+  'GMT0',                              // Greenwich Mean Time
+  'GMT-12', 'GMT-11', 'GMT-10', 'GMT-9', 'GMT-8', 'GMT-7', 'GMT-6',
+  'GMT-5', 'GMT-4', 'GMT-3', 'GMT-2', 'GMT-1',
+  'GMT+1', 'GMT+2', 'GMT+3', 'GMT+4', 'GMT+5', 'GMT+6', 'GMT+7', 
+  'GMT+8', 'GMT+9', 'GMT+10', 'GMT+11', 'GMT+12'
+]
+
+const timezoneLabels = [
+  // North America
+  'US Eastern (EST/EDT)',
+  'US Central (CST/CDT)', 
+  'US Mountain (MST/MDT)',
+  'US Pacific (PST/PDT)',
+  'Alaska (AKST/AKDT)',
+  'Hawaii (HST)',
+  'Atlantic (AST/ADT)',
+  'Newfoundland (NST/NDT)',
+  
+  // Europe  
+  'UK - London (GMT/BST)',
+  'Central Europe (CET/CEST)',
+  'Eastern Europe (EET/EEST)',
+  'Western Europe (WET/WEST)',
+  'Moscow (MSK)',
+  
+  // Asia Pacific
+  'Japan (JST)',
+  'Korea (KST)',
+  'China (CST)',
+  'Hong Kong (HKT)', 
+  'Singapore (SGT)',
+  'India (IST)',
+  'Australia Eastern (AEST/AEDT)',
+  'Australia Central (ACST/ACDT)',
+  'Australia Western (AWST)',
+  'New Zealand (NZST/NZDT)',
+  
+  // Middle East & Africa
+  'East Africa (EAT)',
+  'Central Africa (CAT)',
+  'West Africa (WAT)',
+  'South Africa (SAST)',
+  'Gulf States (GST)',
+  
+  // South America
+  'Brazil (BRT/BRST)',
+  'Argentina (ART)',
+  'Chile (CLT/CLST)',
+  
+  // Fixed Offsets
+  'UTC',
+  'GMT',
+  'GMT-12', 'GMT-11', 'GMT-10', 'GMT-9', 'GMT-8', 'GMT-7', 'GMT-6',
+  'GMT-5', 'GMT-4', 'GMT-3', 'GMT-2', 'GMT-1', 
+  'GMT+1', 'GMT+2', 'GMT+3', 'GMT+4', 'GMT+5', 'GMT+6', 'GMT+7',
+  'GMT+8', 'GMT+9', 'GMT+10', 'GMT+11', 'GMT+12'
 ]
 
 const intervals = [
@@ -99,15 +173,71 @@ const showDropdown = ref(false)
 const intervalTip = ref(false)
 const intervalTipText = ref('')
 const intervalInput = ref()
+const isLoading = ref(true)
+const isApMode = ref(true)
+const isSuccess = ref(false)
 
 const typePwd = computed(() => {
   return showPassword.value ? 'text' : 'password'
 })
 
+const buttonText = computed(() => {
+  return isApMode.value ? 'Connect' : 'Confirm'
+})
+
 onMounted(() => {
+  checkDeviceMode()
   getWlan()
+  loadCurrentConfig()
   console.log(connectTimeOut)
 })
+
+const checkDeviceMode = () => {
+  fetch('/api/v1/wifi_status')
+    .then(res => {
+      if (res.status === 200) {
+        return res.json()
+      } else {
+        throw new Error()
+      }
+    })
+    .then(res => {
+      // If device has an IP and is connected, it's not in AP mode
+      isApMode.value = !res.status || !res.ip
+    })
+    .catch(err => {
+      console.log('Could not determine device mode:', err)
+      isApMode.value = true
+    })
+}
+
+const loadCurrentConfig = () => {
+  fetch('/api/v1/config')
+    .then(res => {
+      if (res.status === 200) {
+        return res.json()
+      } else {
+        throw new Error()
+      }
+    })
+    .then(res => {
+      // Populate form with current configuration
+      data.value.config = res.config
+      
+      // Also populate individual form fields
+      if (res.config.wifi) {
+        ssid.value = res.config.wifi.ssid || ''
+        password.value = res.config.wifi.password || ''
+      }
+      
+      console.log('Loaded current config:', res.config)
+      isLoading.value = false
+    })
+    .catch(err => {
+      console.log('Failed to load config:', err)
+      isLoading.value = false
+    })
+}
 
 const itemActive = i => {
   const isActive = activeItem.value === i
@@ -163,49 +293,62 @@ const handleConnect = () => {
 
   handlePostConfig()
 
-  fetch('/api/v1/wifi_connect', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      "wifi": {
-        "ssid": ssid.value,
-        "password": password.value
-      }
-    })
-  })
-    .then(res => {
-      if (res.status === 200 || res.status === 201) {
-        return res.json()
-      } else {
-        throw new Error()
-      }
-    })
-    .then(res => {
-      clearInterval(getWifiStatusInterval)
-      getWifiStatusInterval = setInterval(() => {
-        if (connectTimeOut === 0) {
-          connectTimeOut = 12000
-          clearInterval(getWifiStatusInterval)
-          tipText.value = 'Connect fail.'
-          isConnectFail.value = true
-          clearTimeout(alertTimeout)
-          alertTimeout = setTimeout(() => isConnectFail.value = false, 1500)
-          isConnect.value = false
-        } else {
-          connectTimeOut -= 500
-          getWifiStatus()
+  if (isApMode.value) {
+    // In AP mode, try to connect to WiFi
+    fetch('/api/v1/wifi_connect', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        "wifi": {
+          "ssid": ssid.value,
+          "password": password.value
         }
-      }, 500)
+      })
     })
-    .catch(err => {
-      tipText.value = 'Connect fail.'
-      isConnectFail.value = true
+      .then(res => {
+        if (res.status === 200 || res.status === 201) {
+          return res.json()
+        } else {
+          throw new Error()
+        }
+      })
+      .then(res => {
+        clearInterval(getWifiStatusInterval)
+        getWifiStatusInterval = setInterval(() => {
+          if (connectTimeOut === 0) {
+            connectTimeOut = 12000
+            clearInterval(getWifiStatusInterval)
+            tipText.value = 'Connect fail.'
+            isConnectFail.value = true
+            clearTimeout(alertTimeout)
+            alertTimeout = setTimeout(() => isConnectFail.value = false, 1500)
+            isConnect.value = false
+          } else {
+            connectTimeOut -= 500
+            getWifiStatus()
+          }
+        }, 500)
+      })
+      .catch(err => {
+        tipText.value = 'Connect fail.'
+        isConnectFail.value = true
+        clearTimeout(alertTimeout)
+        alertTimeout = setTimeout(() => isConnectFail.value = false, 1500)
+        console.log(err)
+        isConnect.value = false
+      })
+  } else {
+    // In connected mode, just save settings and show confirmation
+    setTimeout(() => {
+      tipText.value = 'Settings saved successfully!'
+      isSuccess.value = true
       clearTimeout(alertTimeout)
-      alertTimeout = setTimeout(() => isConnectFail.value = false, 1500)
-      console.log(err)
-    })
+      alertTimeout = setTimeout(() => isSuccess.value = false, 2000)
+      isConnect.value = false
+    }, 500)
+  }
 }
 
 const getWifiStatus = () => {
@@ -315,7 +458,13 @@ const handleToggleDropdown = () => {
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col justify-center items-center sm:justify-start px-6 lg:px-8 bg-white">
+  <div v-if="isLoading" class="flex min-h-screen flex-col justify-center items-center px-6 lg:px-8 bg-white">
+    <div class="text-center">
+      <span class="loading loading-spinner loading-lg"></span>
+      <p class="mt-4 text-gray-600">Loading settings...</p>
+    </div>
+  </div>
+  <div v-else class="flex min-h-screen flex-col justify-center items-center sm:justify-start px-6 lg:px-8 bg-white">
     <div class="w-full py-4 sm:max-w-sm">
       <h2 class="text-center text-4xl font-semibold leading-9 tracking-tight text-gray-900">
         AirQ WiFi Setup
@@ -376,7 +525,7 @@ const handleToggleDropdown = () => {
         </div>
         <div class="p-4 text-gray-600">
           <div class="my-2" ref="intervalInput">
-            <label for="" class="inline-block w-[198px] ">Wake-up Interval (s)</label>
+            <label for="" class="inline-block w-[198px] ">Update Interval (s)</label>
             <div class="relative w-42 h-[34px]">
               <input class="border rounded p-1 w-full" @input="e => handleIntervalInput(e)"
                 :value="data.config.rtc.sleep_interval" />
@@ -408,8 +557,8 @@ const handleToggleDropdown = () => {
           <div class="my-2">
             <label for="time_zone" class="inline-block w-48 mr-2">Time Zone</label>
             <select id="time_zone" class="select border bg-white rounded p-1 h-8 w-full" v-model="data.config.ntp.tz">
-              <option v-for="time in timezones" :value="time">
-                {{ time }}
+              <option v-for="(timezone, index) in timezones" :key="index" :value="timezone">
+                {{ timezoneLabels[index] }}
               </option>
             </select>
           </div>
@@ -479,7 +628,7 @@ const handleToggleDropdown = () => {
         <button class="w-full btn rounded-full text-sm font-semibold leading-6 shadow-sm" :disabled="isConnect"
           @click.prevent="handleConnect">
           <span v-show="isConnect" class="loading loading-spinner"></span>
-          Connect
+          {{ buttonText }}
         </button>
       </div>
     </div>
@@ -487,7 +636,8 @@ const handleToggleDropdown = () => {
       Copyright &copy;2023 M5Stack
     </div>
 
-    <TipComponent :text="tipText" type="error" :display="isConnectFail" />
+        <TipComponent :text="tipText" type="error" :display="isConnectFail" />
+    <TipComponent :text="tipText" type="success" :display="isSuccess" />
   </div>
 </template>
 

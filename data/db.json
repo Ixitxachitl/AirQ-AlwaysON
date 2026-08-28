@@ -1,17 +1,17 @@
 {
     "config": {
-        "factory_state": true,
+        "factory_state": false,
         "wifi": {
             "ssid": "",
             "password": ""
         },
         "rtc": {
-            "sleep_interval": 60
+            "sleep_interval": 30
         },
         "ntp": {
             "server_0": "pool.ntp.org",
             "server_1": "time.nist.gov",
-            "tz": "GMT0"
+            "tz": "EST5EDT,M3.2.0,M11.1.0"
         },
         "ezdata2": {
             "dev_token": ""

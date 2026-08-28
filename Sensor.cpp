@@ -4,8 +4,32 @@
 #include <esp_adc_cal.h>
 #include <cmath>
 
+bool Sensor::lockBus(uint32_t timeoutMs) {
+    if (_busMutex == NULL) {
+        return true;    // no mutex to take: nothing to serialise against
+    }
+    if (xSemaphoreTakeRecursive(_busMutex, pdMS_TO_TICKS(timeoutMs)) != pdTRUE) {
+        log_w("I2C bus busy, gave up after %ums", timeoutMs);
+        return false;
+    }
+    return true;
+}
+
+void Sensor::unlockBus() {
+    if (_busMutex != NULL) {
+        xSemaphoreGiveRecursive(_busMutex);
+    }
+}
+
+
 void Sensor::applyTemperatureOffsets(float scd40Offset, float sen55Offset) {
     uint16_t error;
+
+    BusLock lock(*this);
+    if (!lock.held()) {
+        log_w("Could not apply temperature offsets: I2C bus busy");
+        return;
+    }
 
     /* SCD4x: the offset register is subtracted from the raw reading, and the
      * sensor compensates its humidity output with it too. Our config stores
@@ -50,6 +74,11 @@ void Sensor::applyTemperatureOffsets(float scd40Offset, float sen55Offset) {
 
 
 bool Sensor::getSCD40MeasurementResult() {
+    BusLock lock(*this);
+    if (!lock.held()) {
+        return false;
+    }
+
     // Read Measurement  SCD40
     // uint16_t co2 = 0;
     // float temperature = 0.0f;
@@ -92,6 +121,11 @@ bool Sensor::getSCD40MeasurementResult() {
 }
 
 bool Sensor::getSCD40CachedResult(uint16_t& co2, float& temperature, float& humidity, unsigned long maxAgeMs) {
+    BusLock lock(*this);
+    if (!lock.held()) {
+        return false;
+    }
+
     // Try to get fresh reading first
     if (getSCD40MeasurementResult()) {
         co2 = scd40.co2;
@@ -120,6 +154,11 @@ bool Sensor::getSCD40CachedResult(uint16_t& co2, float& temperature, float& humi
 }
 
 bool Sensor::getSEN55MeasurementResult() {
+    BusLock lock(*this);
+    if (!lock.held()) {
+        return false;
+    }
+
     // Read Measurement SEN55
     uint16_t error = _sen5x.readMeasuredValues(
         sen55.massConcentrationPm1p0,
@@ -185,6 +224,11 @@ bool Sensor::getSEN55MeasurementResult() {
 bool Sensor::getSEN55CachedResult(float& pm1p0, float& pm2p5, float& pm4p0, float& pm10p0, 
                                   float& humidity, float& temperature, float& voc, float& nox, 
                                   unsigned long maxAgeMs) {
+    BusLock lock(*this);
+    if (!lock.held()) {
+        return false;
+    }
+
     // Try to get fresh reading first
     if (getSEN55MeasurementResult()) {
         pm1p0 = sen55.massConcentrationPm1p0;
@@ -236,6 +280,10 @@ void Sensor::getBatteryVoltageRaw() {
 
 
 void Sensor::getTimeString() {
+    BusLock lock(*this);
+    if (!lock.held()) {
+        return;
+    }
     I2C_BM8563_TimeTypeDef time;
     _bm8563.getTime(&time);
     sprintf(this->time.time, "%02d:%02d", time.hours, time.minutes);
@@ -243,6 +291,10 @@ void Sensor::getTimeString() {
 
 
 void Sensor::getDateString() {
+    BusLock lock(*this);
+    if (!lock.held()) {
+        return;
+    }
     I2C_BM8563_DateTypeDef date;
     _bm8563.getDate(&date);
     sprintf(this->time.date, "%04d-%02d-%02d", date.year, date.month, date.date);

@@ -1082,6 +1082,12 @@ void timeavailable(struct timeval *t) {
     log_i("Got time adjustment from NTP!");
     struct tm timeinfo;
     if (getLocalTime(&timeinfo, 1000)) {
+        // Runs on the SNTP task, so take the bus before writing the RTC.
+        Sensor::BusLock lock(sensor);
+        if (!lock.held()) {
+            log_w("Could not set RTC from NTP: I2C bus busy");
+            return;
+        }
         I2C_BM8563_TimeTypeDef I2C_BM8563_TimeStruct;
         I2C_BM8563_TimeStruct.hours = timeinfo.tm_hour;
         I2C_BM8563_TimeStruct.minutes = timeinfo.tm_min;

@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 #include <cstring>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include "I2C_BM8563.h"
 #include <SensirionI2CScd4x.h>
 #include <SensirionI2CSen5x.h>
@@ -51,9 +53,32 @@ public:
         
         strcpy(time.time, "00:00:00");
         strcpy(time.date, "0000-00-00");
+
+        // Recursive: the cached readers call the raw readers, and both lock.
+        _busMutex = xSemaphoreCreateRecursiveMutex();
     }
 
     ~Sensor() {}
+
+    /* All three chips share one I2C bus, and the web server task reaches
+     * them at the same time as the display loop. Individual Wire
+     * transactions are locked by the driver, but a sensor read is a command
+     * write followed by a separate read, and interleaving those returns one
+     * sensor's data in answer to the other's command. Anything touching the
+     * bus takes this first. */
+    bool lockBus(uint32_t timeoutMs = 1000);
+    void unlockBus();
+
+    /* RAII helper for lockBus()/unlockBus(). */
+    class BusLock {
+    public:
+        explicit BusLock(Sensor &sensor) : _sensor(sensor), _held(sensor.lockBus()) {}
+        ~BusLock() { if (_held) { _sensor.unlockBus(); } }
+        bool held() const { return _held; }
+    private:
+        Sensor &_sensor;
+        bool _held;
+    };
 
     /* Program the user's temperature corrections into the sensors
      * themselves. Both sensors derive their humidity output from their own
@@ -124,6 +149,7 @@ private:
     I2C_BM8563 &_bm8563;
 
     char _errorMessage[256];
+    SemaphoreHandle_t _busMutex;
 };
 
 extern Sensor sensor;

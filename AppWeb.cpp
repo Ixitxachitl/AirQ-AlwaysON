@@ -33,7 +33,6 @@ static void postConfig();
 static void postAPControl();
 static void webTask(void *);
 
-static bool getSCD40MeasurementResult(SensirionI2CScd4x& scd4x, uint16_t& co2, float& temperature, float& humidity);
 
 void appWebServer(void) {
     if (webServerState == true) {
@@ -639,50 +638,4 @@ static void postAPControl() {
     free(str);
     cJSON_Delete(rspObject);
     return;
-}
-
-
-static bool getSCD40MeasurementResult(SensirionI2CScd4x& scd4x, uint16_t& co2, float& temperature, float& humidity)
-{
-    char _errorMessage[256];
-
-    bool isDataReady = false;
-    uint16_t error = scd4x.getDataReadyFlag(isDataReady);
-    if (error) {
-        errorToString(error, _errorMessage, 256);
-        log_w("Error trying to execute getDataReadyFlag(): %s", _errorMessage);
-        return false;
-    }
-    if (!isDataReady) {
-        return false;
-    }
-
-    error = scd4x.readMeasurement(co2, temperature, humidity);
-    if (error) {
-        errorToString(error, _errorMessage, 256);
-        log_w("Error trying to execute readMeasurement(): %s", _errorMessage);
-        return false;
-    } else if (co2 == 0) {
-        log_w("Invalid sample detected, skipping.");
-        return false;
-    } else if (temperature < -40.0f || temperature > 125.0f) {
-        log_w("Invalid temperature reading: %f °C, skipping.", temperature);
-        return false;
-    } else if (humidity < 0.0f || humidity > 100.0f) {
-        log_w("Invalid humidity reading: %f %RH, skipping.", humidity);
-        return false;
-    } else if (co2 < 400 || co2 > 40000) {
-        log_w("Invalid CO2 reading: %d ppm, skipping.", co2);
-        return false;
-    } else if (isnan(temperature) || isnan(humidity)) {
-        log_w("NaN values detected - temperature: %f, humidity: %f, skipping.", temperature, humidity);
-        return false;
-    } else {
-        log_i("SCD40 Measurement Result:");
-        log_i("  Co2: %d ppm",co2 );
-        log_i("  Temperature: %f °C", temperature);
-        log_i("  Humidity: %f %RH", humidity);
-        return true;
-    }
-    return false;
 }
